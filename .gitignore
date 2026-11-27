@@ -7,3 +7,5 @@ pipeline/data/raw/
 web/.data/
 __pycache__/
 .superpowers/
+*.nosync
+.venv
