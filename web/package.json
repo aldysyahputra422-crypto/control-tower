@@ -11,10 +11,12 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx scripts/migrate.ts",
     "db:seed": "tsx scripts/seed.ts",
-    "postinstall": "sh scripts/nosync.sh"
+    "postinstall": "sh scripts/nosync.sh",
+    "e2e": "playwright test"
   },
   "dependencies": {
     "@netlify/blobs": "^11.1.12",
+    "browser-image-compression": "^2.0.2",
     "csv-parse": "^7.0.3",
     "drizzle-orm": "^0.45.4",
     "geist": "^1.9.2",
@@ -24,6 +26,7 @@
     "react-dom": "19.3.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.1",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^24.19.4",
     "@types/pg": "^8.23.1",

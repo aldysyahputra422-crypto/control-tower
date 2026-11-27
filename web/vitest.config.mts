@@ -9,6 +9,7 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['tests/**/*.test.ts'],
+    exclude: ['tests/e2e/**', 'node_modules/**'],
     globalSetup: ['tests/setup/global.ts'],
     // db tests truncate shared tables: run everything serially in one fork
     pool: 'forks',
