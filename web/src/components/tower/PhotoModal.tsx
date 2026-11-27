@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef } from 'react'
+import { truckPhotoCaption } from '@/lib/tower-view'
 import { TruckIllustration } from './TruckIllustration'
 
 export type PhotoTarget = {
@@ -62,7 +63,7 @@ export function PhotoModal({ photo, onClose }: { photo: PhotoTarget | null; onCl
                   alt={`Foto truk dan plat nomor ${photo.plate}, ukuran penuh`}
                   className="mx-auto block max-h-[70vh] max-w-full object-contain"
                 />
-                <figcaption className="mt-1.5 text-[12px] text-muted">Truk &amp; plat nomor · diubah jadi gambar 3 warna di HP sopir</figcaption>
+                <figcaption data-testid="photo-caption" className="mt-1.5 text-[12px] text-muted">{truckPhotoCaption(photo.truckKey)}</figcaption>
               </figure>
             ) : (
               <figure>

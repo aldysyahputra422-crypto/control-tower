@@ -14,7 +14,7 @@ export function VarBreakdown({ fefo }: { fefo: TowerData['fefo'] }) {
   const max = Math.max(1, ...rows.map((r) => r.value))
   return (
     <div className="mt-5">
-      <p className="mb-2 text-[12px] leading-4 text-muted">{fefo.length > 1 ? 'Per gudang' : 'Per zona'}</p>
+      <p className="mb-2 text-[12px] leading-4 text-muted">{fefo.length > 1 ? 'Value at Risk per gudang' : 'Value at Risk per zona'}</p>
       <ul className="flex flex-col gap-2">
         {rows.map((r) => (
           <li key={r.key} className="grid grid-cols-[5.25rem_minmax(0,1fr)_auto] items-center gap-2.5 text-[13px]">

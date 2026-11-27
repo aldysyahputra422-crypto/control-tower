@@ -2,13 +2,12 @@ import { ArrowLeftRight, ClipboardCheck, Route, Thermometer, Truck, type LucideI
 import { BigNumber } from '@/components/ui/BigNumber'
 import { Card } from '@/components/ui/Card'
 import { PanelHead } from '@/components/ui/CardTitle'
-import { InfoPopover } from '@/components/ui/InfoPopover'
+import { TermInfo } from '@/components/ui/TermInfo'
 import { Stamp } from '@/components/ui/Stamp'
-import { TRANSPORT_COST_PER_CARTON_KM } from '@/lib/domain/constants'
 import type { Advice, AdviceKind } from '@/lib/domain/advisor'
 import { formatRupiah, rupiahParts } from '@/lib/format'
 import type { TowerData } from '@/lib/queries/tower'
-import { ADVICE_KIND } from '@/lib/tower-view'
+import { ADVICE_KIND, TERMS } from '@/lib/tower-view'
 
 const ICON: Record<AdviceKind, LucideIcon> = {
   mutasi: ArrowLeftRight, rute: Route, suhu: Thermometer, kuota: Truck, akurasi: ClipboardCheck,
@@ -19,7 +18,7 @@ function Kind({ a, where }: { a: Advice; where: string }) {
   return (
     <span className="inline-flex items-center gap-1.5 text-[12px] leading-4 text-ink-2">
       <Icon aria-hidden size={16} strokeWidth={1.5} className="text-muted" />
-      <span className="font-medium text-ink">{ADVICE_KIND[a.kind].label}</span>
+      <span className="font-medium whitespace-nowrap text-ink">{ADVICE_KIND[a.kind].label}</span>
       <span className="text-muted">· {where}</span>
     </span>
   )
@@ -37,20 +36,8 @@ export function AdvisorList({ advice, warehouses, className = '' }: {
       <PanelHead
         title="Advisor: aksi teratas"
         titleId="advisor-title"
-        info={(
-          <InfoPopover label="Penjelasan: Advisor" title="Dari mana saran ini?">
-            <p>
-              Saran dibuat dari aturan tetap yang bisa diperiksa, bukan AI. Contoh: batch yang tidak akan habis terjual sebelum
-              kedaluwarsa disarankan pindah ke gudang yang stoknya kurang dari 7 hari.
-            </p>
-            <p>
-              Angka Rupiah adalah perkiraan dampak. Mutasi: nilai stok yang terselamatkan dikurangi ongkos angkut
-              ({formatRupiah(TRANSPORT_COST_PER_CARTON_KM)}/karton/km). Suhu: nilai stok di zona itu. Kuota: biaya truk menginap
-              yang dicegah. Diurutkan dari dampak terbesar, maksimal 5.
-            </p>
-          </InfoPopover>
-        )}
-        hint="Saran tindakan berbasis aturan, diurutkan dari dampak Rupiah terbesar."
+        info={<TermInfo term="advisor" />}
+        hint={TERMS.advisor.hint}
       />
 
       {!lead ? (

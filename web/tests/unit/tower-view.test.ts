@@ -30,22 +30,22 @@ describe('stempel "hari lagi"', () => {
     expect(batchTag(b({ daysLeft: 2 }))).toBe('Kritis · 2 hari lagi')
     expect(batchTag(b({ status: 'hijau', daysLeft: 120 }))).toBe('Aman · 120 hari lagi')
     expect(batchTag(b({ status: 'hitam', daysLeft: -5 }))).toBe('Expired · 5 hari lalu')
-    expect(batchTag(b({ status: 'hitam', daysLeft: 40, damaged: true }))).toBe('Karantina · rusak')
+    expect(batchTag(b({ status: 'hitam', daysLeft: 40, damaged: true }))).toBe('Expired · rusak')
   })
 })
 
 describe('balok batch', () => {
-  it('kata status per batch membedakan Expired dan Karantina', () => {
+  it('kata status per batch selalu salah satu dari 4 kata; rusak hanya alasan', () => {
     expect(batchWord(b())).toBe('Kritis')
     expect(batchWord(b({ status: 'hitam', daysLeft: 0 }))).toBe('Expired')
-    expect(batchWord(b({ status: 'hitam', daysLeft: 40, damaged: true }))).toBe('Karantina')
+    expect(batchWord(b({ status: 'hitam', daysLeft: 40, damaged: true }))).toBe('Expired')
   })
   it('aria-label lengkap', () => {
     expect(batchAriaLabel(b())).toBe('Batch B-0412, Yoghurt Stroberi 200 ml, 120 karton, sisa 18 hari, Kritis, Rp 18,0 jt')
     expect(batchAriaLabel(b({ status: 'hitam', daysLeft: -5, valueRp: 6_912_000 })))
       .toBe('Batch B-0412, Yoghurt Stroberi 200 ml, 120 karton, sisa 0 hari (kedaluwarsa 5 hari lalu), Expired, Rp 6,9 jt')
     expect(batchAriaLabel(b({ status: 'hitam', daysLeft: 0 }))).toContain('sisa 0 hari (kedaluwarsa hari ini), Expired')
-    expect(batchAriaLabel(b({ status: 'hitam', daysLeft: 40, damaged: true }))).toContain('rusak, Karantina')
+    expect(batchAriaLabel(b({ status: 'hitam', daysLeft: 40, damaged: true }))).toContain('rusak, Expired')
   })
 })
 
@@ -106,5 +106,67 @@ describe('log gate-in', () => {
     expect(nextActions('tiba')).toEqual([{ to: 'selesai', label: 'Selesai' }])
     expect(nextActions('selesai')).toEqual([])
     expect(nextActions('tidak_datang')).toEqual([])
+  })
+})
+
+describe('keterbacaan awam (§10.5)', () => {
+  // impor di sini agar blok lama tidak berubah
+  it('akurasi vs target ≥ 98% (asumsi)', async () => {
+    const { accuracyContext } = await import('@/lib/tower-view')
+    expect(accuracyContext(0.986)).toEqual({ ok: true, text: 'target ≥ 98,0% · tercapai' })
+    expect(accuracyContext(0.98)).toEqual({ ok: true, text: 'target ≥ 98,0% · tercapai' })
+    expect(accuracyContext(0.9734)).toEqual({ ok: false, text: 'target ≥ 98,0% · di bawah target' })
+  })
+  it('rusak/retur vs batas wajar ≤ 2% (asumsi)', async () => {
+    const { damageContext } = await import('@/lib/tower-view')
+    expect(damageContext(0.01)).toEqual({ ok: true, text: 'batas wajar ≤ 2,0% · dalam batas' })
+    expect(damageContext(0.02)).toEqual({ ok: true, text: 'batas wajar ≤ 2,0% · dalam batas' })
+    expect(damageContext(0.031)).toEqual({ ok: false, text: 'batas wajar ≤ 2,0% · melewati batas' })
+  })
+  it('lead time vs target: lebih lambat / lebih cepat / sesuai; target 0 → tanpa pembanding', async () => {
+    const { leadTimeContext } = await import('@/lib/tower-view')
+    expect(leadTimeContext(2.9, 2.5)).toEqual({ ok: false, text: '16,0% lebih lambat dari target' })
+    expect(leadTimeContext(2.4, 2.5)).toEqual({ ok: true, text: '4,0% lebih cepat dari target' })
+    expect(leadTimeContext(2.5, 2.5)).toEqual({ ok: true, text: 'sesuai target' })
+    expect(leadTimeContext(2.5, 0)).toBeNull()
+  })
+  it('porsi Value at Risk dari seluruh nilai stok', async () => {
+    const { shareOfStock } = await import('@/lib/tower-view')
+    expect(shareOfStock(840_300_000, 9_400_000_000)).toBe('8,9% dari seluruh nilai stok (Rp 9,40 M)')
+    expect(shareOfStock(1, 0)).toBeNull()
+  })
+  it('kosakata: tiap istilah punya label, judul, petunjuk 1 baris, dan 1–3 kalimat', async () => {
+    const { TERMS } = await import('@/lib/tower-view')
+    for (const t of Object.values(TERMS)) {
+      expect(t.hint.length).toBeGreaterThan(0)
+      expect(t.hint.length).toBeLessThanOrEqual(110)
+      const sentences = t.body.join(' ').split(/(?<=[.!?])\s+(?=[A-Z"])/).length
+      expect(sentences, t.label).toBeGreaterThanOrEqual(1)
+      expect(sentences, t.label).toBeLessThanOrEqual(3)
+    }
+    for (const k of ['var', 'waspada', 'akurasi', 'retur', 'leadTime', 'demurrage', 'fefo', 'suhu', 'gate', 'kodeBooking', 'slot'] as const) {
+      expect(TERMS[k]).toBeDefined()
+    }
+    expect(TERMS.akurasi.body.join(' ')).toMatch(/cycle count/)
+    expect(TERMS.suhu.body.join(' ')).toMatch(/Chilled[^]*Frozen[^]*Menyimpang/)
+    expect(TERMS.gate.body.join(' ')).toMatch(/Surat Jalan[^]*Gate Pass/)
+    expect(TERMS.fefo.body.join(' ')).toMatch(/tengah kelompok/)
+  })
+  it('panel "Cara membaca": 5 langkah ≤ 15 kata; legenda memakai 4 kata status yang sama', async () => {
+    const { GUIDE_STEPS, STATUS_LEGEND } = await import('@/lib/tower-view')
+    expect(GUIDE_STEPS).toHaveLength(5)
+    for (const s of GUIDE_STEPS) {
+      const words = `${s.lead} ${s.text} ${s.link?.label ?? ''}`.trim().split(/\s+/).length
+      expect(words, s.lead).toBeLessThanOrEqual(15)
+    }
+    expect(STATUS_LEGEND.map((l) => l.word)).toEqual(['Expired', 'Kritis', 'Waspada', 'Aman'])
+  })
+  it('keterangan foto: hanya PNG (hasil stilisasi) yang diklaim "3 warna"', async () => {
+    const { isStylisedPhoto, truckPhotoCaption } = await import('@/lib/tower-view')
+    expect(isStylisedPhoto('p-1-truck.png')).toBe(true)
+    expect(isStylisedPhoto('p-1-truck.jpg')).toBe(false)
+    expect(isStylisedPhoto(null)).toBe(false)
+    expect(truckPhotoCaption('p-1-truck.png')).toContain('3 warna')
+    expect(truckPhotoCaption('p-1-truck.jpg')).not.toContain('3 warna')
   })
 })

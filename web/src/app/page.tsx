@@ -2,7 +2,8 @@ import type { Metadata } from 'next'
 import { connection } from 'next/server'
 import { Suspense } from 'react'
 import { PanelHead } from '@/components/ui/CardTitle'
-import { InfoPopover } from '@/components/ui/InfoPopover'
+import { TermInfo } from '@/components/ui/TermInfo'
+import { ReadingGuide } from '@/components/guide/ReadingGuide'
 import { Tag } from '@/components/ui/Badge'
 import { BigNumber } from '@/components/ui/BigNumber'
 import { Rail } from '@/components/ui/Rail'
@@ -21,6 +22,7 @@ import { changeBadge } from '@/lib/change'
 import { DEMURRAGE_COST_PER_NIGHT } from '@/lib/domain/constants'
 import { todayWIB } from '@/lib/domain/dates'
 import { formatDateShort, formatDecimal, formatPct, formatRupiah, rupiahParts } from '@/lib/format'
+import { BETTER, TERMS, accuracyContext, damageContext, leadTimeContext, shareOfStock } from '@/lib/tower-view'
 import { parseTowerFilters } from '@/lib/queries/filters'
 import { getTowerData, type TowerData } from '@/lib/queries/tower'
 import { getScope } from '@/lib/session'
@@ -61,37 +63,44 @@ function Dashboard({ d, demo }: { d: TowerData; demo: boolean }) {
   const ltChange = kpi.leadTimeTrips
     ? changeBadge(kpi.avgLeadTimeHours, kpi.prev.avgLeadTimeHours, { mode: 'relative', better: 'down' }) : null
   const demChange = changeBadge(kpi.demurrage.rupiah, kpi.prev.demurrage?.rupiah ?? null, { mode: 'relative', better: 'none' })
+  const stockValue = d.fefo.reduce((a, w) => a + w.batches.reduce((x, b) => x + b.valueRp, 0), 0)
+  const share = shareOfStock(kpi.valueAtRisk, stockValue)
+  const ltContext = leadTimeContext(kpi.avgLeadTimeHours, kpi.targetLeadTimeHours)
 
   return (
     <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-12">
       {/* Value at Risk + akurasi + rusak/retur */}
       <KpiCard
         id="var"
-        className="xl:col-span-3"
+        className="xl:col-span-3 xl:self-start"
         title="Value at Risk"
         value={<Rupiah n={kpi.valueAtRisk} testId="kpi-var" />}
         aside={<Tag>{kpi.batchesAtRisk} batch</Tag>}
-        explain="Nilai stok Kritis + Expired yang terancam jadi rugi."
-        info={(
-          <InfoPopover label="Penjelasan: Value at Risk" title="Apa itu Value at Risk?">
-            <p>Jumlah nilai (jumlah karton × harga pokok) semua batch Kritis (1–30 hari lagi) dan Expired/rusak.</p>
-            <p>Stok adalah potret hari ini, jadi angka ini tidak punya pembanding periode lalu. Lebih rendah lebih baik.</p>
-          </InfoPopover>
-        )}
+        explain={TERMS.var.hint}
+        info={<TermInfo term="var" />}
+        context={<>{share ? `${share} · ` : ''}{BETTER.down}</>}
       >
-        <p className="mt-1 text-[13px] text-ink-2">
-          Nilai waspada (31–90 hari): <span className="font-medium text-ink tabular-nums">{formatRupiah(kpi.nilaiWaspada)}</span>
-          <span className="text-muted tabular-nums"> · {kpi.batchesWaspada} batch</span>
-        </p>
+        <div className="mt-4 border-t border-hairline pt-3">
+          <p className="flex items-center gap-1.5 text-[13px] text-ink-2">
+            Nilai waspada <span className="text-muted">(31–90 hari lagi)</span>
+            <TermInfo term="waspada" />
+          </p>
+          <p className="mt-0.5 text-[14px] tabular-nums">
+            <span className="font-medium text-ink">{formatRupiah(kpi.nilaiWaspada)}</span>
+            <span className="text-muted"> · {kpi.batchesWaspada} batch · belum terancam</span>
+          </p>
+        </div>
         <VarBreakdown fefo={d.fefo} />
-        <div className="mt-5 grid grid-cols-2 gap-4 border-t border-hairline pt-4">
+        <div className="mt-5 grid grid-cols-2 gap-4 border-t border-hairline pt-4 xl:grid-cols-1">
           <KpiStat
             label="Akurasi stok" value={formatPct(kpi.stockAccuracy)} change={accChange} testId="kpi-akurasi"
-            explain="1 − selisih hitung fisik ÷ stok sistem. Lebih tinggi lebih baik."
+            context={accuracyContext(kpi.stockAccuracy)} info={<TermInfo term="akurasi" />}
+            explain={`${TERMS.akurasi.hint} ${BETTER.up[0].toUpperCase()}${BETTER.up.slice(1)}.`}
           />
           <KpiStat
             label="Rusak/retur" value={formatPct(kpi.damageReturnRate)} change={dmgChange} testId="kpi-retur"
-            explain="Karton rusak + retur ÷ karton diterima. Lebih rendah lebih baik."
+            context={damageContext(kpi.damageReturnRate)} info={<TermInfo term="retur" align="end" />}
+            explain={`${TERMS.retur.hint} ${BETTER.down[0].toUpperCase()}${BETTER.down.slice(1)}.`}
           />
         </div>
       </KpiCard>
@@ -99,26 +108,26 @@ function Dashboard({ d, demo }: { d: TowerData; demo: boolean }) {
       {/* Lead time + 5 rute */}
       <KpiCard
         id="lead-time"
-        className="md:order-3 md:col-span-2 xl:order-none xl:col-span-6"
+        className="md:order-3 md:col-span-2 xl:order-none xl:col-span-6 xl:self-start"
         title="Lead time pabrik → gudang"
         headerRight={<span className="pt-0.5 text-[13px] whitespace-nowrap text-muted tabular-nums">{periodLabel}</span>}
         value={kpi.leadTimeTrips
-          ? <BigNumber testId="kpi-leadtime" value={formatDecimal(kpi.avgLeadTimeHours)} unit={`jam · target ${formatDecimal(kpi.targetLeadTimeHours)} jam`} />
+          ? <BigNumber testId="kpi-leadtime" value={formatDecimal(kpi.avgLeadTimeHours)} unit={`jam rata-rata · target ${formatDecimal(kpi.targetLeadTimeHours)} jam`} />
           : <BigNumber testId="kpi-leadtime" value="—" />}
         change={ltChange}
-        explain={`Rata-rata durasi berangkat → tiba dari ${kpi.leadTimeTrips} perjalanan. Lebih rendah lebih baik.`}
-        info={(
-          <InfoPopover label="Penjelasan: Lead time" title="Apa itu lead time?">
-            <p>Lama perjalanan truk dari pabrik sampai tiba di gudang, dalam jam. Target berbeda per rute menurut jaraknya.</p>
-            <p>Batang = rata-rata per hari kedatangan. Garis putus-putus = target rata-rata.</p>
-          </InfoPopover>
-        )}
+        context={kpi.leadTimeTrips ? <>{ltContext ? `${ltContext.text} · ` : ''}{BETTER.down}</> : null}
+        explain={`${TERMS.leadTime.hint} Rata-rata dari ${kpi.leadTimeTrips} perjalanan.`}
+        info={<TermInfo term="leadTime" />}
       >
         <div className="mt-4">
           <LeadTimeBars data={d.leadTimeDaily} targetHours={kpi.targetLeadTimeHours} />
         </div>
         <div className="mt-5 border-t border-hairline pt-4">
-          <PanelHead as="h3" title="5 rute paling lambat" right={<span className="pt-0.5 text-[13px] text-muted">selisih vs target</span>} />
+          <PanelHead
+            as="h3" title="5 rute paling lambat" info={<TermInfo term="rute" />}
+            hint={TERMS.rute.hint}
+            right={<span className="pt-0.5 text-[13px] whitespace-nowrap text-muted">selisih vs target</span>}
+          />
           <div className="mt-3">
             <SlowRoutesChart routes={d.slowRoutes} />
           </div>
@@ -126,28 +135,25 @@ function Dashboard({ d, demo }: { d: TowerData; demo: boolean }) {
       </KpiCard>
 
       {/* Truk hari ini + demurrage */}
-      <div className="flex flex-col gap-4 md:order-2 xl:order-none xl:col-span-3">
+      {/* tiap kolom setinggi isinya (self-start): tidak ada pita kosong di dalam kartu */}
+      <div className="flex flex-col gap-4 md:order-2 xl:order-none xl:col-span-3 xl:self-start">
         <TrucksToday rows={d.trucksToday} selected={d.filters.warehouse} />
         <KpiCard
           id="demurrage"
-          className="flex-1"
+          className="md:flex-1 xl:flex-none"
           title="Hemat demurrage"
           value={<Rupiah n={kpi.demurrage.rupiah} testId="kpi-demurrage" />}
           change={demChange}
-          aside={<Tag>{kpi.demurrage.trucks} truk</Tag>}
-          explain="Biaya truk menginap yang dicegah karena truk ke-3 ditolak, bukan datang lalu menunggu."
-          info={(
-            <InfoPopover label="Penjelasan: Demurrage" title="Apa itu demurrage?" align="end">
-              <p>Demurrage = biaya truk yang harus menginap karena belum bisa bongkar.</p>
-              <p>Angka utama dihitung dari riwayat penolakan 30 hari (seed bersama): truk unik × biaya per malam.</p>
-            </InfoPopover>
-          )}
+          aside={<Tag>{kpi.demurrage.trucks} truk ditolak</Tag>}
+          explain={TERMS.demurrage.hint}
+          info={<TermInfo term="demurrage" align="end" />}
+          context={<>{`dalam ${d.filters.rangeDays} hari terakhir · lebih tinggi lebih baik`}</>}
         >
           <p className="mt-2 text-[12px] text-muted">
             Asumsi {formatRupiah(DEMURRAGE_COST_PER_NIGHT)}/truk/malam
           </p>
           {demo ? (
-            <p data-testid="demurrage-session" className="mt-auto border-t border-hairline pt-3 text-[12px] leading-4 text-ink-2 max-xl:mt-4">
+            <p data-testid="demurrage-session" className="mt-4 border-t border-hairline pt-3 text-[12px] leading-4 text-ink-2 md:mt-auto xl:mt-4">
               {kpi.demurrageSession.trucks > 0
                 ? <>Di sesi demo Anda: <span className="font-medium text-ink tabular-nums">{kpi.demurrageSession.trucks} truk · {formatRupiah(kpi.demurrageSession.rupiah)}</span> (tidak dihitung di angka utama)</>
                 : 'Di sesi demo Anda: belum ada truk yang ditolak.'}
@@ -180,6 +186,7 @@ async function Tower({ searchParams }: { searchParams: SP }) {
       <Header>
         <Filters filters={d.filters} warehouses={d.warehouses} today={today} />
       </Header>
+      <ReadingGuide />
       <div className="mt-6">
         <Dashboard d={d} demo={process.env.DEMO_MODE === 'true'} />
       </div>

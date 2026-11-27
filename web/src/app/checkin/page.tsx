@@ -57,7 +57,7 @@ export default function CheckinPage() {
             <svg aria-hidden viewBox="0 0 16 16" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
               <path d="M10 3.5 5.5 8l4.5 4.5" />
             </svg>
-            Dashboard
+            Dasbor
           </Link>
         </div>
         <h1 className="mt-5 text-[30px] leading-[1.1] font-light tracking-[-0.02em] text-ink">Portal Check-In Sopir</h1>

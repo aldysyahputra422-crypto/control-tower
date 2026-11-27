@@ -37,10 +37,12 @@ test('kode demo SDA → DITERIMA dengan gate pass', async ({ page }) => {
   await page.addInitScript(() => {
     const orig = window.fetch
     window.fetch = async (input, init) => {
-      const f = init?.body instanceof FormData ? init.body.get('photoTruck') : null
-      if (f instanceof Blob) {
-        const head = Array.from(new Uint8Array(await f.slice(0, 4).arrayBuffer()))
-        ;(window as unknown as { __sentPhoto: unknown }).__sentPhoto = { type: f.type, head }
+      for (const field of ['photoTruck', 'photoDoc'] as const) {
+        const f = init?.body instanceof FormData ? init.body.get(field) : null
+        if (f instanceof Blob) {
+          const head = Array.from(new Uint8Array(await f.slice(0, 4).arrayBuffer()))
+          ;(window as unknown as Record<string, unknown>)[`__sent_${field}`] = { type: f.type, head }
+        }
       }
       return orig(input, init)
     }
@@ -58,12 +60,18 @@ test('kode demo SDA → DITERIMA dengan gate pass', async ({ page }) => {
   await expect(page.getByText('Foto diubah jadi gambar 3 warna sebelum dikirim. Foto asli tidak keluar dari HP Anda.')).toBeVisible()
   expect(await previewColours(page, 'Pratinjau foto truk')).toBeLessThanOrEqual(4)
 
+  // foto surat jalan (opsional) juga diubah dulu
+  await page.getByLabel('Foto surat jalan (boleh dilewati)', { exact: true }).setInputFiles(TRUCK)
+  await expect(page.getByRole('img', { name: 'Pratinjau foto surat jalan' })).toBeVisible()
+
   await page.getByRole('button', { name: 'Daftar sekarang' }).click()
   // berkas yang benar-benar dikirim: PNG hasil stilisasi, bukan JPEG asli
   // (Chromium tidak membuka body multipart ke Playwright, jadi dibaca dari FormData di halaman)
-  const sent = await page.evaluate(() => (window as unknown as { __sentPhoto?: { type: string; head: number[] } }).__sentPhoto)
-  expect(sent?.type).toBe('image/png')
-  expect(sent?.head).toEqual([0x89, 0x50, 0x4e, 0x47]) // tanda tangan PNG, bukan FF D8 FF (JPEG)
+  for (const field of ['photoTruck', 'photoDoc']) {
+    const sent = await page.evaluate((f) => (window as unknown as Record<string, { type: string; head: number[] } | undefined>)[`__sent_${f}`], field)
+    expect(sent?.type, field).toBe('image/png')
+    expect(sent?.head, field).toEqual([0x89, 0x50, 0x4e, 0x47]) // tanda tangan PNG, bukan FF D8 FF (JPEG)
+  }
 
   await expect(page.getByRole('heading', { name: 'DITERIMA' })).toBeVisible()
   await expect(page.getByTestId('gate-pass')).toHaveText(/^GP-SDA-\d{6}-[12]$/)
@@ -71,6 +79,11 @@ test('kode demo SDA → DITERIMA dengan gate pass', async ({ page }) => {
   await expect(wa).toContainText('DITERIMA')
   await expect(wa).toContainText('Kode Gate Pass: GP-SDA-')
   await expect(page.getByText('Pratinjau (WhatsApp tidak tersambung di demo)')).toBeVisible()
+
+  // kembali ke isian: sisa kuota sudah dicek ulang (slot terakhir baru saja terpakai)
+  await page.getByRole('button', { name: 'Lihat isian' }).click()
+  await expect(page.getByText('Penuh (2/2) — pilih tanggal lain')).toBeVisible()
+  await expect(page.getByText('Sisa 1 slot')).toHaveCount(0)
 })
 
 test('kode demo KJY → DITOLAK + alternatif bisa diketuk', async ({ page }) => {
@@ -166,4 +179,30 @@ test('kode salah → pesan di bawah field kode', async ({ page }) => {
   expect(errId).toBeTruthy()
   await expect(page.locator(`[id="${errId!.split(' ')[0]}"]`)).toHaveText('Kode booking tidak ditemukan.')
   await expect(page.getByRole('heading', { name: 'DITERIMA' })).toHaveCount(0)
+})
+
+test('foto mentah > 25 MB ditolak dengan pesan jelas, tanpa diproses', async ({ page }) => {
+  await page.goto('/checkin')
+  await page.getByLabel('Foto truk & plat nomor', { exact: true }).setInputFiles({
+    name: 'besar.jpg', mimeType: 'image/jpeg', buffer: Buffer.alloc(26 * 1024 * 1024, 1),
+  })
+  await expect(page.getByText('Foto terlalu besar (maks. 25 MB).')).toBeVisible()
+  await expect(page.getByText('Foto siap dikirim')).toHaveCount(0)
+})
+
+test('istilah portal punya keterangan dan tombol "?" yang tetap di dalam layar', async ({ page }) => {
+  await page.goto('/checkin')
+  await expect(page.getByText('Nomor surat jalan dari pabrik, mis. SJ-PDN-24117.')).toBeVisible()
+  const vw = page.viewportSize()!.width
+  for (const name of ['Kode booking', 'Kuota truk']) {
+    const btn = page.getByRole('button', { name: `Penjelasan: ${name}`, exact: true })
+    await btn.scrollIntoViewIfNeeded()
+    await btn.click()
+    const panel = page.locator('[data-info-panel]')
+    await expect(panel).toBeVisible()
+    const box = (await panel.boundingBox())!
+    expect(box.x).toBeGreaterThanOrEqual(0)
+    expect(box.x + box.width).toBeLessThanOrEqual(vw)
+    await page.keyboard.press('Escape')
+  }
 })

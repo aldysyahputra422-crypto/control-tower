@@ -120,7 +120,9 @@ export function LeadTimeBars({ data, targetHours }: { data: Point[]; targetHours
           })}
         </svg>
       </div>
-      <table className="sr-only">
+      {/* sr-only di pembungkus, bukan di <table>: tabel mengabaikan lebar 1px dan melebarkan halaman di HP */}
+      <div className="sr-only">
+      <table>
         <caption>Rata-rata lead time pabrik → gudang per hari kedatangan</caption>
         <thead><tr><th scope="col">Tanggal</th><th scope="col">Rata-rata (jam)</th><th scope="col">Perjalanan</th></tr></thead>
         <tbody>
@@ -133,6 +135,7 @@ export function LeadTimeBars({ data, targetHours }: { data: Point[]; targetHours
           ))}
         </tbody>
       </table>
+      </div>
     </figure>
   )
 }

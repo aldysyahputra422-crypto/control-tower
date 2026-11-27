@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import {
-  PALETTE, StylizeError, posterize, stylizeErrorMessage, stylizePhoto, stylizePixels, type Px,
+  PALETTE, StylizeError, isResourceError, posterize, stylizeErrorMessage, stylizePhoto, stylizePixels, type Px,
 } from '@/lib/photo/stylize'
 
 /** ImageData-like RGBA buffer dari fungsi (x, y) → abu-abu 0..255. */
@@ -120,8 +120,18 @@ describe('stylizePhoto: pemetaan galat', () => {
     expect(err.code).toBe('unsupported')
   })
 
+  test('decode gagal karena memori (foto sangat besar) → "failed" = coba ambil ulang, bukan "format tidak didukung"', async () => {
+    for (const e of [new RangeError('Array buffer allocation failed'), new DOMException('Out of memory', 'EncodingError'), new DOMException('x', 'QuotaExceededError')]) {
+      vi.stubGlobal('createImageBitmap', vi.fn().mockRejectedValue(e))
+      const err = await stylizePhoto(new Blob([new Uint8Array([1])], { type: 'image/jpeg' })).catch((x) => x)
+      expect(err.code).toBe('failed')
+      expect(stylizeErrorMessage(err)).toBe('Foto gagal diproses, coba ambil ulang.')
+    }
+    expect(isResourceError(new DOMException('The source image could not be decoded.', 'InvalidStateError'))).toBe(false)
+  })
+
   test('galat lain → pesan umum, tanpa membocorkan detail teknis', () => {
-    expect(stylizeErrorMessage(new Error('canvas exploded'))).toBe('Foto gagal diproses. Coba ambil ulang.')
-    expect(stylizeErrorMessage(new StylizeError('too_large'))).toBe('Foto gagal diproses. Coba ambil ulang.')
+    expect(stylizeErrorMessage(new Error('canvas exploded'))).toBe('Foto gagal diproses, coba ambil ulang.')
+    expect(stylizeErrorMessage(new StylizeError('too_large'))).toBe('Foto gagal diproses, coba ambil ulang.')
   })
 })

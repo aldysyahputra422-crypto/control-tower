@@ -2,13 +2,14 @@ import type { CSSProperties } from 'react'
 import { ChevronRight, Thermometer } from 'lucide-react'
 import { Card } from '@/components/ui/Card'
 import { CardTitle } from '@/components/ui/CardTitle'
-import { InfoPopover } from '@/components/ui/InfoPopover'
+import { StatusSwatch, STATUS_FILL } from '@/components/ui/StatusSwatch'
+import { TermInfo } from '@/components/ui/TermInfo'
 import { BigNumber } from '@/components/ui/BigNumber'
 import type { FefoStatus } from '@/lib/domain/fefo'
 import { BAND_BINS, BAND_ORDER, BAND_SPAN, RULER_TICKS, layoutRow, rackSummary, weekList } from '@/lib/fefo-rack'
 import { formatRupiah, rupiahParts } from '@/lib/format'
 import type { TowerData } from '@/lib/queries/tower'
-import { FEFO_META, TEMP_WORD, ZONE_LABEL, batchAriaLabel, formatCelsius, tempNote } from '@/lib/tower-view'
+import { FEFO_META, TEMP_WORD, TERMS, ZONE_LABEL, batchAriaLabel, formatCelsius, tempNote } from '@/lib/tower-view'
 import type { DetailBatch } from './BatchDetail'
 import { FefoInteractive } from './FefoInteractive'
 
@@ -23,13 +24,7 @@ const BAND_COLS: CSSProperties = {
   gridTemplateColumns: BAND_ORDER.map((s) => `${Math.round((BAND_SPAN[s][1] - BAND_SPAN[s][0]) * 1000)}fr`).join(' '),
 }
 
-/** Isian balok per status: hatch = Expired, vermilion = Kritis, oker = Waspada, sage pucat = Aman (mundur). */
-const BLOCK: Record<FefoStatus, string> = {
-  hitam: 'hatch-expired',
-  merah: 'bg-kritis',
-  kuning: 'bg-waspada',
-  hijau: 'bg-aman shadow-[inset_0_0_0_1px_rgb(85_119_112/0.35)]',
-}
+const BLOCK = STATUS_FILL
 const SEGMENT: Record<FefoStatus, string> = {
   hitam: 'hatch-band rounded-l-[6px]',
   merah: 'bg-kritis-band',
@@ -43,10 +38,6 @@ const pct = (x: number) => `${(x * 100).toFixed(3)}%`
 function timeWIB(iso: string | null): string | null {
   if (!iso) return null
   return new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit' }).format(new Date(iso))
-}
-
-function Swatch({ s }: { s: FefoStatus }) {
-  return <span aria-hidden className={`h-[9px] w-4 shrink-0 rounded-[2px] ${BLOCK[s]}`} />
 }
 
 function Temps({ w }: { w: Wh }) {
@@ -63,7 +54,7 @@ function Temps({ w }: { w: Wh }) {
               <span className="text-right font-mono text-[12px] whitespace-nowrap text-ink tabular-nums">{formatCelsius(z.currentC)}</span>
               <span className={`pl-1.5 text-[12px] ${bad ? 'font-medium text-kritis-ink' : ''}`}>{TEMP_WORD[z.status]}</span>
             </p>
-            {note ? <p className="mt-0.5 ml-[22px] text-[12px] leading-4 text-muted">{note}</p> : null}
+            {note ? <p className="mt-0.5 ml-[22px] max-w-[18rem] text-[12px] leading-4 text-muted">{note}</p> : null}
           </li>
         )
       })}
@@ -154,7 +145,7 @@ function RackRow({ row, trackH }: { row: ReturnType<typeof rackSummary>['rows'][
                     <span className="text-[13px] text-ink-2">{s === 'hitam' ? 'batch' : FEFO_META[s].count}</span>
                     {s === 'hitam' ? <span className="sr-only"> expired</span> : null}
                   </span>
-                  <span className={`block tabular-nums ${RISK_INK[s]}`}>
+                  <span className={`block whitespace-nowrap tabular-nums ${RISK_INK[s]}`}>
                     <span className="sr-only">nilai </span>{formatRupiah(row.bands[s].valueRp)}
                   </span>
                   <span className="sr-only">di {w.name}, lihat daftar</span>
@@ -183,26 +174,16 @@ export function FefoRack({ fefo, className = '' }: { fefo: TowerData['fefo']; cl
   const total = rupiahParts(sum.valueAtRisk)
 
   return (
-    <Card id="fefo" aria-labelledby="fefo-title" className={`flex flex-col scroll-mt-4 ${className}`}>
+    <Card id="fefo" aria-labelledby="fefo-title" className={`flex min-w-0 flex-col scroll-mt-4 ${className}`}>
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between lg:gap-6">
         <div className="max-w-[640px]">
           <div className="flex items-center gap-2">
             <CardTitle id="fefo-title" className="text-[20px] leading-7">Matriks FEFO per gudang</CardTitle>
-            <InfoPopover label="Penjelasan: Matriks FEFO" title="Apa itu FEFO?">
-              <p>
-                FEFO = First Expired, First Out: barang yang paling cepat kedaluwarsa dikirim lebih dulu, bukan yang paling lama
-                disimpan.
-              </p>
-              <p>
-                Tiap baris adalah rak satu gudang. Satu balok adalah satu batch (produk dengan tanggal kedaluwarsa yang sama),
-                diletakkan menurut sisa harinya: makin ke kiri, makin mendesak. Balok Kritis dan Expired dihitung sebagai Value
-                at Risk, yaitu nilai stok yang terancam jadi rugi.
-              </p>
-            </InfoPopover>
+            <TermInfo term="fefo" />
           </div>
           <p className="mt-1 text-[14px] leading-5 text-ink-2">
-            <span className="font-medium text-ink">FEFO</span> (first expired, first out): barang yang paling cepat kedaluwarsa
-            dikirim lebih dulu. Satu balok = satu batch, diletakkan di rak menurut sisa umur simpannya. Makin ke kiri, makin mendesak.
+            <span className="font-medium text-ink">FEFO</span> (first expired, first out): yang paling cepat kedaluwarsa dikirim lebih
+            dulu. {TERMS.fefo.hint}
           </p>
         </div>
         <div className="lg:text-right">
@@ -228,7 +209,8 @@ export function FefoRack({ fefo, className = '' }: { fefo: TowerData['fefo']; cl
         </p>
       ) : (
         <FefoInteractive batches={all} week={week}>
-          <div className="-mx-1 overflow-x-auto px-1 pb-1">
+          {/* relative: teks sr-only (absolute) di dalam rak ikut terpotong scroller, tidak melebarkan halaman HP */}
+          <div className="relative -mx-1 overflow-x-auto px-1 pb-1">
             <div className="min-w-[560px]">
               {/* Header pita = legenda: kata, aturan, tindakan, total */}
               <div className="mt-6 grid gap-x-6 border-b border-hairline pb-3 lg:grid-cols-[216px_minmax(0,1fr)]">
@@ -244,7 +226,7 @@ export function FefoRack({ fefo, className = '' }: { fefo: TowerData['fefo']; cl
                         data-rp={sum.totals[s].valueRp}
                         className={`min-w-0 ${i ? 'border-l border-hairline pl-3' : 'pr-2'}`}
                       >
-                        <p className="flex items-center gap-2 text-[14px] font-medium text-ink"><Swatch s={s} />{m.word}</p>
+                        <p className="flex items-center gap-2 text-[14px] font-medium text-ink"><StatusSwatch s={s} />{m.word}</p>
                         <p className="mt-0.5 text-[12px] leading-4 text-muted tabular-nums">{m.rule}</p>
                         <p className="mt-0.5 text-[13px] leading-5 text-ink-2">{m.action}</p>
                         <p className="mt-2 text-[12px] leading-4 text-muted">
@@ -277,9 +259,14 @@ export function FefoRack({ fefo, className = '' }: { fefo: TowerData['fefo']; cl
               {sum.rows.map((r) => <RackRow key={r.code} row={r} trackH={trackH} />)}
             </div>
           </div>
-          <div className="flex flex-col gap-1 border-t border-hairline pt-3 text-[12px] leading-4 text-muted sm:flex-row sm:justify-between">
-            <span>{time ? `Suhu terkini ${time} WIB · ` : ''}target chilled 2–8 °C, frozen ≤ −18 °C</span>
-            <span>Klik balok untuk detail batch · panah untuk pindah balok · skala hari dipadatkan setelah 90 hari</span>
+          <div className="flex flex-col gap-1 border-t border-hairline pt-3 text-[12px] leading-4 text-muted sm:flex-row sm:items-center sm:justify-between">
+            <span className="inline-flex items-center gap-2">
+              <span>{time ? `Suhu terkini ${time} WIB · ` : ''}{TERMS.suhu.hint}</span>
+              <TermInfo term="suhu" />
+            </span>
+            <span>
+              Klik balok untuk detail batch · balok di tengah kelompok harinya · skala dipadatkan setelah 90 hari
+            </span>
           </div>
         </FefoInteractive>
       )}

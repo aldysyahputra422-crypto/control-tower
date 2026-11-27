@@ -8,6 +8,8 @@ import { ResultAccepted } from './ResultAccepted'
 import { ResultRejected } from './ResultRejected'
 import type { AcceptedBooking, Alternative, DemoCode, FieldName, WaInfo, WarehouseOption } from './types'
 import { CardTitle } from '@/components/ui/CardTitle'
+import { TermInfo } from '@/components/ui/TermInfo'
+import { TERMS } from '@/lib/tower-view'
 import { Chevron, btnPrimary } from './ui'
 
 type Values = {
@@ -36,12 +38,15 @@ const inputCls = (err?: string) =>
   `block h-[52px] w-full rounded-2xl bg-card-muted px-4 text-[16px] text-ink placeholder:text-neutral-400 ring-1 ring-inset transition-shadow focus:bg-card focus:outline-2 focus:outline-offset-0 focus:outline-ink ${err ? 'ring-merah' : 'ring-black/[0.06]'}`
 
 function Field({
-  name, label, error, hint, children,
-}: { name: FieldName; label: string; error?: string; hint?: React.ReactNode; children: React.ReactNode }) {
+  name, label, error, hint, info, children,
+}: { name: FieldName; label: string; error?: string; hint?: React.ReactNode; info?: React.ReactNode; children: React.ReactNode }) {
   const id = FIELD_ID[name]
   return (
     <div>
-      <label htmlFor={id} className="block text-[14px] font-medium text-ink">{label}</label>
+      <div className="flex items-center gap-2">
+        <label htmlFor={id} className="block text-[14px] font-medium text-ink">{label}</label>
+        {info}
+      </div>
       <div className="mt-2">{children}</div>
       {hint}
       <p id={`${id}-error`} aria-live="polite" className={`text-[14px] text-merah ${error ? 'mt-1.5' : ''}`}>{error ?? ''}</p>
@@ -167,6 +172,7 @@ export function CheckinForm({
       if (!j) throw new Error('bad json')
       if (j.result === 'accepted') {
         setResult({ kind: 'accepted', booking: j.booking, wa: j.wa, duplicate: !!j.duplicate, plate: upper(v.plate.trim()) })
+        setQuotaKey((k) => k + 1) // slot baru saja terpakai: sisa kuota dicek ulang
         loadCodes()
         requestAnimationFrame(toTop)
       } else if (j.result === 'rejected_quota') {
@@ -273,8 +279,11 @@ export function CheckinForm({
                   value={v.date} onChange={(e) => set('date', e.target.value)} />
               </Field>
               <div className="rounded-2xl bg-card-muted px-4 py-3">
-                <QuotaHint warehouse={v.warehouseCode} date={v.date} refreshKey={quotaKey} />
-                <p className="mt-1 pl-4 text-[13px] text-neutral-500 tabular-nums">Jam bongkar 08.00–11.00 atau 13.00–16.00</p>
+                <div className="flex items-center justify-between gap-3">
+                  <QuotaHint warehouse={v.warehouseCode} date={v.date} refreshKey={quotaKey} />
+                  <TermInfo term="slot" align="end" />
+                </div>
+                <p className="mt-1 pl-4 text-[13px] text-neutral-500 tabular-nums">{TERMS.slot.hint} WIB</p>
               </div>
             </div>
           </section>
@@ -284,11 +293,12 @@ export function CheckinForm({
             <div className="mt-5 flex flex-col gap-5">
               <Field
                 name="sjCode" label="Kode booking (No. Surat Jalan)" error={errors.sjCode}
-                hint={sjHint ? <p id="f-kode-hint" className="mt-1.5 text-[13px] leading-snug text-neutral-600">{sjHint}</p> : null}
+                info={<TermInfo term="kodeBooking" />}
+                hint={<p id="f-kode-hint" className="mt-1.5 text-[13px] leading-snug text-neutral-600">{sjHint ?? TERMS.kodeBooking.hint}</p>}
               >
                 <input {...aria('sjCode', errors.sjCode)} className={`${inputCls(errors.sjCode)} tabular-nums tracking-wide`}
                   autoCapitalize="characters" autoCorrect="off" spellCheck={false} placeholder="SJ-PDN-24117"
-                  aria-describedby={sjHint ? 'f-kode-error f-kode-hint' : 'f-kode-error'}
+                  aria-describedby="f-kode-error f-kode-hint"
                   value={v.sjCode} onChange={(e) => set('sjCode', upper(e.target.value))} />
               </Field>
               <PhotoInput
@@ -312,7 +322,7 @@ export function CheckinForm({
             {submitting ? 'Mengirim…' : busyPhotos > 0 ? 'Memproses foto…' : 'Daftar sekarang'}
           </button>
           <p className="px-2 text-center text-[13px] leading-snug text-neutral-500">
-            Konfirmasi dan kode gate pass dikirim ke WhatsApp Anda.
+            Konfirmasi dan kode Gate Pass (kode masuk untuk satpam) dikirim ke WhatsApp Anda.
           </p>
         </form>
       </div>

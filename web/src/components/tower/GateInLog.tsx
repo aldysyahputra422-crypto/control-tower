@@ -5,11 +5,10 @@ import { useRef, useState, useTransition, type KeyboardEvent } from 'react'
 import { Check, Clock, MapPin, TriangleAlert, X, type LucideIcon } from 'lucide-react'
 import { Card } from '@/components/ui/Card'
 import { PanelHead } from '@/components/ui/CardTitle'
-import { InfoPopover } from '@/components/ui/InfoPopover'
+import { TermInfo } from '@/components/ui/TermInfo'
 import { formatTanggal } from '@/lib/domain/dates'
-import { formatDateShort } from '@/lib/format'
 import type { TowerData } from '@/lib/queries/tower'
-import { BOOKING_STATUS, WA_STATUS, nextActions, splitGateLog, type BookingStatus } from '@/lib/tower-view'
+import { BOOKING_STATUS, TERMS, WA_STATUS, nextActions, splitGateLog, type BookingStatus } from '@/lib/tower-view'
 import { PhotoModal, type PhotoTarget } from './PhotoModal'
 import { TruckIllustration } from './TruckIllustration'
 
@@ -23,11 +22,8 @@ const TABS: { key: TabKey; label: string; empty: string }[] = [
   { key: 'past', label: 'Sebelumnya', empty: 'Belum ada truk terdaftar di rentang ini sebelum hari ini.' },
 ]
 
-const HARI = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab']
-const shortDate = (d: string) => {
-  const [y, m, day] = d.split('-').map(Number)
-  return `${HARI[new Date(Date.UTC(y, m - 1, day)).getUTCDay()]}, ${formatDateShort(d)}`
-}
+/** Satu format tanggal: 'Jumat, 27 Nov' (formatTanggal tanpa tahun; tahun berjalan). */
+const shortDate = (d: string) => formatTanggal(d).replace(/ \d{4}$/, '')
 
 const STATUS_TONE: Record<BookingStatus, { cls: string; icon: LucideIcon }> = {
   terjadwal: { cls: 'text-ink-2', icon: Clock },
@@ -183,18 +179,8 @@ export function GateInLog({ rows, today, className = '' }: { rows: Row[]; today:
       <PanelHead
         title="Log gate-in"
         titleId="gate-in-title"
-        hint="Truk yang mendaftar lewat portal sopir. Tandai saat truk tiba dan selesai bongkar."
-        info={(
-        <InfoPopover label="Penjelasan: Log Gate-In" title="Apa itu Log Gate-In?">
-          <p>Daftar truk pemasok yang mendaftar bongkar lewat portal sopir; tiap gudang menerima maksimal 2 truk per hari.</p>
-          <p>
-            Surat Jalan adalah dokumen kiriman dari pabrik; nomornya dipakai sebagai kode booking. Gate Pass adalah kode masuk
-            yang diterima sopir saat pendaftaran disetujui dan ditunjukkan ke satpam.
-          </p>
-          <p>Ubah status saat truk tiba, selesai bongkar, atau tidak datang.</p>
-          <p>Foto dari sopir sudah diubah jadi gambar 3 warna di HP sopir untuk melindungi privasi; data contoh memakai ilustrasi truk.</p>
-        </InfoPopover>
-        )}
+        hint={TERMS.gate.hint}
+        info={<TermInfo term="gate" />}
       />
 
       {rows.length === 0 ? (
@@ -203,7 +189,8 @@ export function GateInLog({ rows, today, className = '' }: { rows: Row[]; today:
         </div>
       ) : (
         <>
-          <div role="tablist" aria-label="Periode log" className="mt-4 inline-flex h-9 w-fit items-center gap-0.5 rounded-control bg-card p-0.5 ring-1 ring-hairline-strong ring-inset">
+          <div className="-mx-1 mt-4 max-w-full overflow-x-auto px-1 py-1">
+          <div role="tablist" aria-label="Periode log" className="inline-flex h-9 w-max items-center gap-0.5 rounded-control bg-card p-0.5 whitespace-nowrap ring-1 ring-hairline-strong ring-inset">
             {TABS.map((t, i) => {
               const on = tab === t.key
               return (
@@ -218,7 +205,7 @@ export function GateInLog({ rows, today, className = '' }: { rows: Row[]; today:
                   tabIndex={on ? 0 : -1}
                   onKeyDown={(e) => onTabKey(e, i)}
                   onClick={() => { setTab(t.key); setShown(PAGE) }}
-                  className={`inline-flex h-8 items-center gap-1.5 rounded-[6px] px-3 text-[13px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${
+                  className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[6px] px-3 text-[13px] whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${
                     on ? 'bg-lime font-medium text-ink' : 'text-ink-2 hover:bg-raised hover:text-ink'
                   }`}
                 >
@@ -227,6 +214,7 @@ export function GateInLog({ rows, today, className = '' }: { rows: Row[]; today:
                 </button>
               )
             })}
+          </div>
           </div>
 
           <div role="tabpanel" id="gate-panel" aria-labelledby={`gate-tab-${tab}`} className="mt-3 flex flex-1 flex-col">
@@ -259,7 +247,7 @@ export function GateInLog({ rows, today, className = '' }: { rows: Row[]; today:
                         <tr key={r.id} className="border-b border-hairline align-middle transition-colors last:border-b-0 hover:bg-page">
                           <td className="py-2.5 pr-2 pl-0 whitespace-nowrap tabular-nums">
                             <span className="block text-ink">{shortDate(r.date)}</span>
-                            <span className="block text-[12px] text-muted">{r.slotWindow}</span>
+                            <span className="block text-[12px] text-muted">{r.slotWindow} WIB</span>
                           </td>
                           <td className="px-2 text-ink">{r.warehouseName}</td>
                           <td className="px-2 whitespace-nowrap">
@@ -295,10 +283,12 @@ export function GateInLog({ rows, today, className = '' }: { rows: Row[]; today:
                             <StatusChip status={r.status} />
                           </div>
                           <p className="mt-0.5 text-[13px] text-ink-2 tabular-nums">
-                            {r.warehouseName} · {shortDate(r.date)} · {r.slotWindow}
+                            {r.warehouseName} · <span className="whitespace-nowrap">{shortDate(r.date)}</span> ·{' '}
+                            <span className="whitespace-nowrap">{r.slotWindow}</span>
                           </p>
                           <p className="text-[12px] text-muted tabular-nums">
-                            {r.driverName} · {r.phoneMasked} · {r.gatePass}
+                            {r.driverName} · <span className="whitespace-nowrap">{r.phoneMasked}</span> ·{' '}
+                            <span className="whitespace-nowrap">Gate Pass {r.gatePass}</span>
                           </p>
                         </div>
                       </div>

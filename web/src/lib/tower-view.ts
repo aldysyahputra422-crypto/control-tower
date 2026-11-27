@@ -1,9 +1,11 @@
 /** Teks & aturan tampilan panel Control Tower (tanpa React; aman di server & klien). */
 import type { AdviceKind } from '@/lib/domain/advisor'
-import { WAREHOUSE_ORDER } from '@/lib/domain/constants'
+import {
+  ACCURACY_THRESHOLD, DEMURRAGE_COST_PER_NIGHT, LATE_ROUTE_THRESHOLD, TRANSPORT_COST_PER_CARTON_KM, WAREHOUSE_ORDER,
+} from '@/lib/domain/constants'
 import type { FefoStatus } from '@/lib/domain/fefo'
 import { zoneInRange } from '@/lib/domain/kpi'
-import { formatRupiah } from '@/lib/format'
+import { formatPct, formatRupiah } from '@/lib/format'
 
 /**
  * §7.1 + §10.5: warna tidak pernah sendirian. Tiap pita FEFO punya kata, aturan, dan tindakan;
@@ -23,10 +25,12 @@ type BatchLike = {
   id: string; skuName: string; qtyCartons: number; daysLeft: number; damaged: boolean; status: FefoStatus; valueRp: number
 }
 
-/** Kata status untuk satu batch: hitam dipecah jadi Expired / Karantina (rusak). */
+/**
+ * Kata status untuk satu batch: selalu salah satu dari 4 kata FEFO_META (satu nama per status, §10.5).
+ * "rusak" hanya muncul sebagai alasan (lihat batchTag), bukan sebagai status kelima.
+ */
 export function batchWord(b: Pick<BatchLike, 'status' | 'damaged'>): string {
-  if (b.status !== 'hitam') return FEFO_META[b.status].word
-  return b.damaged ? 'Karantina' : 'Expired'
+  return FEFO_META[b.status].word
 }
 
 /**
@@ -40,7 +44,7 @@ export function daysLeftStamp(b: Pick<BatchLike, 'daysLeft' | 'damaged'>): { fig
   return { figure: 'EXP', unit: `${-b.daysLeft} hari lalu`, short: `${-b.daysLeft} hr lalu` }
 }
 
-/** Label status singkat di callout: 'Kritis · 2 hari lagi', 'Expired · 5 hari lalu', 'Karantina · rusak'. */
+/** Label status singkat di callout: 'Kritis · 2 hari lagi', 'Expired · 5 hari lalu', 'Expired · rusak'. */
 export function batchTag(b: Pick<BatchLike, 'status' | 'daysLeft' | 'damaged'>): string {
   if (b.damaged) return `${batchWord(b)} · rusak`
   const s = daysLeftStamp(b)
@@ -108,6 +112,18 @@ export const BOOKING_STATUS: Record<BookingStatus, { word: string }> = {
   tidak_datang: { word: 'Tidak datang' },
 }
 
+/**
+ * Foto portal disimpan dengan ekstensi menurut content type saat diunggah (`p-<id>-truck.png`, lihat PHOTO_TYPES).
+ * Hanya PNG yang berasal dari stilisasi 3 nada di HP sopir; jenis lain (klien lama) tidak boleh diklaim begitu.
+ */
+export function isStylisedPhoto(key: string | null | undefined): boolean {
+  return !!key && /\.png$/i.test(key)
+}
+
+export function truckPhotoCaption(key: string): string {
+  return isStylisedPhoto(key) ? 'Truk & plat nomor · diubah jadi gambar 3 warna di HP sopir' : 'Truk & plat nomor · foto dari sopir'
+}
+
 export const WA_STATUS: Record<string, string> = { terkirim: 'Terkirim', pratinjau: 'Pratinjau', gagal: 'Gagal' }
 
 export function nextActions(s: BookingStatus): { to: BookingStatus; label: string }[] {
@@ -130,3 +146,204 @@ export function splitGateLog<T extends { date: string; warehouseCode: string; sl
     past: rows.filter((r) => r.date < today).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : within(a, b))),
   }
 }
+
+// ── keterbacaan awam (§10.5): istilah, pembanding, arah baik-buruk ───────────────
+
+/**
+ * Ambang pembanding bila periode lalu tidak tersedia (seed mulai hari ini − 29, jadi pada rentang 30 hari
+ * tidak ada periode lalu). Keduanya ASUMSI dan disebut begitu di teks "?".
+ * - Akurasi ≥ 98%: ambang yang sama dengan aturan Advisor (§7.5); umum dipakai gudang ber-WMS.
+ * - Rusak/retur ≤ 2%: batas wajar yang kami pilih untuk produk susu & beku; bukan standar resmi.
+ */
+export const KPI_LIMIT = { accuracyMin: ACCURACY_THRESHOLD, damageMax: 0.02 } as const
+
+export const BETTER = { down: 'lebih rendah lebih baik', up: 'lebih tinggi lebih baik' } as const
+
+export type Verdict = { text: string; ok: boolean }
+
+/** 'target ≥ 98,0% · tercapai' / 'target ≥ 98,0% · di bawah target'. */
+export function accuracyContext(v: number): Verdict {
+  const ok = v >= KPI_LIMIT.accuracyMin
+  return { ok, text: `target ≥ ${formatPct(KPI_LIMIT.accuracyMin)} · ${ok ? 'tercapai' : 'di bawah target'}` }
+}
+
+/** 'batas wajar ≤ 2,0% · dalam batas' / '… · melewati batas'. */
+export function damageContext(v: number): Verdict {
+  const ok = v <= KPI_LIMIT.damageMax
+  return { ok, text: `batas wajar ≤ ${formatPct(KPI_LIMIT.damageMax)} · ${ok ? 'dalam batas' : 'melewati batas'}` }
+}
+
+/** Rata-rata vs target lead time: '16,0% lebih lambat dari target' / '4,2% lebih cepat dari target' / 'sesuai target'. */
+export function leadTimeContext(avg: number, target: number): Verdict | null {
+  if (!(target > 0) || !Number.isFinite(avg)) return null
+  const d = avg / target - 1
+  if (Math.abs(d) < 0.0005) return { ok: true, text: 'sesuai target' }
+  return d > 0
+    ? { ok: false, text: `${formatPct(d)} lebih lambat dari target` }
+    : { ok: true, text: `${formatPct(-d)} lebih cepat dari target` }
+}
+
+/** Porsi dari seluruh nilai stok: '9,0% dari seluruh nilai stok (Rp 9,40 M)'. */
+export function shareOfStock(part: number, total: number): string | null {
+  if (!(total > 0)) return null
+  return `${formatPct(part / total)} dari seluruh nilai stok (${formatRupiah(total)})`
+}
+
+/** Penjelasan "?" untuk satu istilah: judul + 1–3 kalimat pendek. `hint` = keterangan satu baris di kartu. */
+export type Term = { label: string; title: string; hint: string; body: readonly string[] }
+
+/**
+ * Satu sumber kosakata untuk semua istilah teknis di dasbor & portal (§10.5).
+ * `label` dipakai sebagai nama tombol "?" ("Penjelasan: …").
+ */
+export const TERMS = {
+  var: {
+    label: 'Value at Risk', title: 'Apa itu Value at Risk?',
+    hint: 'Nilai stok Kritis + Expired yang terancam jadi rugi.',
+    body: [
+      'Jumlah nilai (karton × harga pokok) semua batch Kritis (kedaluwarsa 1–30 hari lagi) dan Expired (sudah lewat atau rusak).',
+      'Stok adalah potret hari ini, jadi pembandingnya porsi dari seluruh nilai stok; lebih rendah lebih baik.',
+    ],
+  },
+  waspada: {
+    label: 'Nilai waspada', title: 'Apa itu nilai waspada?',
+    hint: 'Stok 31–90 hari lagi: keluarkan lebih dulu.',
+    body: [
+      'Nilai stok yang kedaluwarsa 31–90 hari lagi. Belum terancam, tapi harus dikirim lebih dulu agar tidak menjadi Kritis.',
+      'Tidak dihitung di Value at Risk.',
+    ],
+  },
+  akurasi: {
+    label: 'Akurasi stok', title: 'Apa itu akurasi stok?',
+    hint: 'Cocoknya stok di sistem dengan hitungan fisik di rak.',
+    body: [
+      'Petugas menghitung ulang isi rak (cycle count); akurasi = 1 − selisih hitungan ÷ stok di sistem.',
+      `Target ≥ ${formatPct(KPI_LIMIT.accuracyMin)} adalah asumsi kami; di bawahnya Advisor menyarankan hitung ulang.`,
+      'Lebih tinggi lebih baik.',
+    ],
+  },
+  retur: {
+    label: 'Rusak/retur', title: 'Apa itu rusak/retur?',
+    hint: 'Karton rusak atau dikembalikan, dari semua karton diterima.',
+    body: [
+      'Karton rusak saat diterima ditambah karton yang dikembalikan, dibagi semua karton yang diterima di periode ini.',
+      `Batas wajar ≤ ${formatPct(KPI_LIMIT.damageMax)} adalah asumsi kami untuk produk dingin, bukan standar resmi.`,
+      'Lebih rendah lebih baik.',
+    ],
+  },
+  leadTime: {
+    label: 'Lead time', title: 'Apa itu lead time?',
+    hint: 'Lama truk dari pabrik sampai gudang.',
+    body: [
+      'Lama perjalanan truk dari berangkat di pabrik sampai tiba di gudang, dalam jam.',
+      'Target = waktu yang direncanakan per rute menurut jaraknya; garis putus-putus = rata-rata target.',
+      'Lebih rendah lebih baik.',
+    ],
+  },
+  rute: {
+    label: '5 rute paling lambat', title: 'Cara membaca 5 rute paling lambat',
+    hint: '+ berarti lebih lambat dari target, − lebih cepat. Lebih rendah lebih baik.',
+    body: [
+      'Tiap baris satu rute pabrik → gudang. Angkanya selisih rata-rata perjalanan dengan target rute itu.',
+      `Batang hitam penuh = lebih dari ${formatPct(LATE_ROUTE_THRESHOLD)} di atas target; rute itu juga muncul di Advisor.`,
+    ],
+  },
+  truk: {
+    label: 'Truk hari ini', title: 'Kuota truk per gudang',
+    hint: 'Tiap gudang punya 2 slot bongkar per hari.',
+    body: [
+      'Slot = jatah jam bongkar: pagi 08.00–11.00 dan siang 13.00–16.00. Tiap gudang menerima paling banyak 2 truk pemasok per hari.',
+      'Truk ke-3 ditolak portal sopir dan diberi tanggal lain, supaya tidak datang lalu menunggu semalam (demurrage).',
+    ],
+  },
+  demurrage: {
+    label: 'Demurrage', title: 'Apa itu demurrage?',
+    hint: 'Biaya truk menginap yang dicegah karena truk ke-3 diberi tanggal lain.',
+    body: [
+      'Demurrage = biaya truk yang harus menginap karena belum bisa bongkar.',
+      `Angka = truk yang ditolak portal di periode ini × ${formatRupiah(DEMURRAGE_COST_PER_NIGHT)} per malam (asumsi). Lebih tinggi berarti lebih banyak biaya yang dicegah.`,
+    ],
+  },
+  fefo: {
+    label: 'Matriks FEFO', title: 'Apa itu FEFO?',
+    hint: 'Satu balok = satu batch. Makin ke kiri, makin dekat tanggal kedaluwarsa.',
+    body: [
+      'FEFO = First Expired, First Out: barang yang paling cepat kedaluwarsa dikirim lebih dulu, bukan yang paling lama disimpan.',
+      'Tiap baris adalah rak satu gudang; satu balok = satu batch (produk dengan tanggal kedaluwarsa sama), diletakkan di tengah kelompok sisa harinya.',
+      'Jadi posisi balok perkiraan; klik balok untuk sisa hari yang pasti.',
+    ],
+  },
+  suhu: {
+    label: 'Suhu', title: 'Chilled, Frozen, dan Menyimpang',
+    hint: 'target chilled 2–8 °C, frozen ≤ −18 °C',
+    body: [
+      'Tiap gudang punya 2 zona dingin: Chilled 2–8 °C (susu, yoghurt, keju) dan Frozen ≤ −18 °C (es krim, makanan beku).',
+      'Normal = suhu dalam target. Menyimpang = di luar target lebih dari 30 menit dalam 24 jam terakhir; stok di zona itu perlu dicek.',
+    ],
+  },
+  minggu: {
+    label: 'Tangani minggu ini', title: 'Apa yang masuk daftar ini?',
+    hint: 'Batch yang diblokir dan batch Kritis yang kedaluwarsa dalam 7 hari. Klik untuk melihat baloknya di rak.',
+    body: [
+      'Batch Expired (diblokir, tidak boleh dikirim) dan batch Kritis yang kedaluwarsa dalam 7 hari: yang paling mendesak minggu ini.',
+      'Angka di kotak = sisa hari sebelum kedaluwarsa.',
+    ],
+  },
+  advisor: {
+    label: 'Advisor', title: 'Dari mana saran ini?',
+    hint: 'Saran tindakan berbasis aturan, diurutkan dari dampak Rupiah terbesar.',
+    body: [
+      'Saran dibuat dari aturan tetap yang bisa diperiksa (bukan AI), maksimal 5, diurutkan dari dampak Rupiah terbesar.',
+      `Rupiah = perkiraan dampak, mis. untuk mutasi: nilai stok terselamatkan − ongkos angkut (${formatRupiah(TRANSPORT_COST_PER_CARTON_KM)}/karton/km).`,
+      'Cycle count = menghitung ulang stok fisik di rak untuk dicocokkan dengan sistem.',
+    ],
+  },
+  gate: {
+    label: 'Log Gate-In', title: 'Apa itu Log Gate-In?',
+    hint: 'Truk yang mendaftar lewat portal sopir. Gate Pass = kode masuk yang ditunjukkan ke satpam.',
+    body: [
+      'Truk pemasok yang mendaftar bongkar; ubah statusnya saat truk tiba, selesai bongkar, atau tidak datang.',
+      'Surat Jalan = dokumen kiriman pabrik, nomornya jadi kode booking; Gate Pass = kode masuk yang diterima sopir saat disetujui.',
+      'WhatsApp "Pratinjau" = pesan tidak benar-benar dikirim karena ini demo.',
+    ],
+  },
+  kodeBooking: {
+    label: 'Kode booking', title: 'Apa itu kode booking?',
+    hint: 'Nomor surat jalan dari pabrik, mis. SJ-PDN-24117.',
+    body: [
+      'Surat Jalan adalah dokumen kiriman dari pabrik. Nomornya dipakai sebagai kode booking.',
+      'Kode harus untuk gudang yang dipilih dan tanggal yang dekat dengan rencana kirim (sehari sebelum s.d. 3 hari sesudah).',
+    ],
+  },
+  slot: {
+    label: 'Kuota truk', title: 'Apa itu kuota dan slot?',
+    hint: 'Jam bongkar 08.00–11.00 atau 13.00–16.00',
+    body: [
+      'Tiap gudang menerima paling banyak 2 truk per hari. Slot = jatah jam bongkar: pagi 08.00–11.00 atau siang 13.00–16.00.',
+      'Bila penuh, pendaftaran ditolak dan Anda diberi tanggal lain, supaya tidak menunggu semalam di gudang.',
+    ],
+  },
+} as const satisfies Record<string, Term>
+
+export type TermKey = keyof typeof TERMS
+
+/** Legenda global (panel "Cara membaca"): kata status + artinya, urut kiri → kanan seperti di rak. */
+export const STATUS_LEGEND: readonly { status: FefoStatus; word: string; meaning: string }[] = [
+  { status: 'hitam', word: FEFO_META.hitam.word, meaning: 'sudah lewat atau rusak' },
+  { status: 'merah', word: FEFO_META.merah.word, meaning: '1–30 hari lagi' },
+  { status: 'kuning', word: FEFO_META.kuning.word, meaning: '31–90 hari lagi' },
+  { status: 'hijau', word: FEFO_META.hijau.word, meaning: 'lebih dari 90 hari' },
+]
+export const TEMP_LEGEND = [
+  { word: TEMP_WORD.normal, meaning: 'suhu dalam target' },
+  { word: TEMP_WORD.menyimpang, meaning: 'di luar target > 30 menit' },
+] as const
+
+/** Panel "Cara membaca dasbor ini": 5 langkah, masing-masing ≤ 15 kata (kata kunci + kalimat). */
+export const GUIDE_STEPS: readonly { lead: string; text: string; link?: { href: string; label: string } }[] = [
+  { lead: 'Apa ini', text: 'pusat kendali stok dingin dan truk di 4 gudang Jawa Timur.' },
+  { lead: 'Rak FEFO', text: 'satu balok = satu batch. Makin ke kiri, makin cepat kedaluwarsa.' },
+  { lead: 'Advisor', text: 'saran tindakan, diurutkan dari Rupiah terbesar yang bisa diselamatkan.' },
+  { lead: 'Kuota truk', text: 'tiap gudang maksimal 2 truk per hari; truk ke-3 dijadwal ulang.' },
+  { lead: 'Coba sendiri', text: 'daftarkan truk sebagai sopir di', link: { href: '/checkin', label: 'Portal sopir' } },
+]

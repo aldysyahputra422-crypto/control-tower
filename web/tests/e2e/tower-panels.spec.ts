@@ -251,6 +251,7 @@ test('booking dari portal muncul di Log Gate-In dengan thumbnail, lalu bisa dita
   const thumb = row.getByRole('button', { name: `Lihat foto truk ${plate}` })
   const img = thumb.locator('img')
   await expect(img).toHaveAttribute('alt', `Foto truk ${plate}`)
+  await thumb.scrollIntoViewIfNeeded() // gambar loading="lazy": baru dimuat saat dekat layar (panel panduan menambah tinggi halaman)
   await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0)).toBe(true)
   // yang tersimpan & disajikan adalah PNG hasil stilisasi, bukan JPEG asli
   const photo = await page.request.get((await img.getAttribute('src'))!)

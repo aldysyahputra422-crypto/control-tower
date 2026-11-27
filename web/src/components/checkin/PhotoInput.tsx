@@ -8,6 +8,8 @@ export type PhotoValue = File | null
 
 const fmtSize = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1).replace('.', ',')} MB` : `${Math.max(1, Math.round(n / 1024))} KB`)
 
+const RAW_TOO_BIG = `Foto terlalu besar (maks. ${Math.round(PHOTO_RAW_MAX_BYTES / 1024 / 1024)} MB).`
+
 const PRIVACY_NOTE = 'Foto diubah jadi gambar 3 warna sebelum dikirim. Foto asli tidak keluar dari HP Anda.'
 
 /**
@@ -30,6 +32,8 @@ export function PhotoInput({
   const labelId = useId()
   const errId = `${id}-error`
   const [busy, setBusy] = useState(false)
+  // pengaman masuk-ulang: input dinonaktifkan selama proses, tapi event change bisa sudah antre
+  const working = useRef(false)
   const [localError, setLocalError] = useState<string | null>(null)
   // URL pratinjau dibuat saat file dipilih; hanya dipakai bila masih file yang sama dengan `value`
   const [preview, setPreview] = useState<{ file: File; url: string; broken: boolean } | null>(null)
@@ -40,11 +44,12 @@ export function PhotoInput({
   async function handle(e: React.ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0]
     e.target.value = '' // agar memilih file yang sama lagi tetap memicu change
-    if (!f) return
+    if (!f || working.current) return
     setLocalError(null)
     if (f.type && !f.type.startsWith('image/')) { setLocalError('File harus berupa foto (JPG, PNG, atau HEIC).'); return }
-    // batas pengaman untuk file mentah; batas 5 MB berlaku untuk file yang benar-benar diunggah
-    if (f.size > PHOTO_RAW_MAX_BYTES) { setLocalError('Ukuran foto maksimal 5 MB.'); return }
+    // batas pengaman untuk file mentah (sebelum diperkecil); batas 5 MB berlaku untuk file yang benar-benar diunggah
+    if (f.size > PHOTO_RAW_MAX_BYTES) { setLocalError(RAW_TOO_BIG); return }
+    working.current = true
     setBusy(true); onBusy(true)
     try {
       let out: File
@@ -61,7 +66,7 @@ export function PhotoInput({
       lastUrl.current = u
       setPreview({ file: out, url: u, broken: false })
       onChange(out)
-    } finally { setBusy(false); onBusy(false) }
+    } finally { working.current = false; setBusy(false); onBusy(false) }
   }
 
   const shown = localError ?? error
@@ -78,12 +83,14 @@ export function PhotoInput({
       </div>
       <input
         id={id} type="file" accept="image/*" capture="environment" className="peer sr-only"
+        disabled={busy} aria-busy={busy || undefined}
         aria-labelledby={labelId} aria-invalid={shown ? true : undefined} aria-describedby={errId}
         onChange={handle}
       />
       <label
         htmlFor={id}
-        className={`mt-2 block cursor-pointer overflow-hidden rounded-2xl bg-card-muted ring-inset transition-colors hover:bg-[#EFEFF1] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ink ${shown ? 'ring-1 ring-merah' : 'ring-1 ring-black/[0.06]'}`}
+        aria-disabled={busy || undefined}
+        className={`mt-2 block overflow-hidden ${busy ? 'cursor-wait' : 'cursor-pointer'} rounded-2xl bg-card-muted ring-inset transition-colors hover:bg-[#EFEFF1] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ink ${shown ? 'ring-1 ring-merah' : 'ring-1 ring-black/[0.06]'}`}
       >
         {value && url ? (
           <span className="block px-3 pt-3">
@@ -116,7 +123,7 @@ export function PhotoInput({
             ) : (
               <>
                 <span className="block text-[15px] text-ink">Ambil foto</span>
-                <span className="block text-[13px] text-neutral-500">{hint ?? 'Kamera atau galeri, maks. 5 MB'}</span>
+                <span className="block text-[13px] text-neutral-500">{hint ?? `Kamera atau galeri, maks. ${Math.round(PHOTO_RAW_MAX_BYTES / 1024 / 1024)} MB`}</span>
               </>
             )}
           </span>

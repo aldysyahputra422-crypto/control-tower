@@ -5,10 +5,11 @@ import { ArrowRight, ChevronRight } from 'lucide-react'
 import { BandList, type BandSel } from './BandList'
 import { ListRow } from './BatchListRow'
 import { Stamp } from '@/components/ui/Stamp'
+import { TermInfo } from '@/components/ui/TermInfo'
 import type { FefoStatus } from '@/lib/domain/fefo'
 import { bandList, type weekList } from '@/lib/fefo-rack'
 import { formatDateShort, formatRupiah } from '@/lib/format'
-import { ZONE_LABEL, batchTag } from '@/lib/tower-view'
+import { TERMS, ZONE_LABEL, batchTag } from '@/lib/tower-view'
 import { BatchDetail, type DetailBatch } from './BatchDetail'
 
 type Week = ReturnType<typeof weekList<DetailBatch>>
@@ -117,15 +118,29 @@ export function FefoInteractive({ batches, week, children }: { batches: DetailBa
       close(false)
     }
     const onResize = () => setOpen((cur) => (cur ? place(cur.id) : cur))
+    // rak bisa digulir mendatar (layar sempit): callout ikut pindah bersama baloknya,
+    // dan ditutup bila balok sudah keluar dari area rak yang terlihat
+    const onScroll = (e: Event) => {
+      const scroller = e.target as HTMLElement
+      if (!(scroller instanceof HTMLElement) || !scroller.contains(block(open.id))) return
+      const el = block(open.id)!
+      const r = el.getBoundingClientRect()
+      const v = scroller.getBoundingClientRect()
+      if (r.right < v.left || r.left > v.right) close(false)
+      else setOpen((cur) => (cur ? place(cur.id) : cur))
+    }
+    const w = wrap.current
     document.addEventListener('keydown', onKey)
     document.addEventListener('pointerdown', onDown)
     window.addEventListener('resize', onResize)
+    w?.addEventListener('scroll', onScroll, true)
     return () => {
       document.removeEventListener('keydown', onKey)
       document.removeEventListener('pointerdown', onDown)
       window.removeEventListener('resize', onResize)
+      w?.removeEventListener('scroll', onScroll, true)
     }
-  }, [open, detail, close, place])
+  }, [open, detail, close, place, block])
 
   const b = open ? byId.get(open.id) : undefined
   const rows = all ? week.kritis : week.shown
@@ -133,7 +148,7 @@ export function FefoInteractive({ batches, week, children }: { batches: DetailBa
   return (
     <div
       ref={wrap}
-      className="relative"
+      className="relative min-w-0"
       onKeyDown={onArrow}
       onFocus={(e) => {
         const el = (e.target as HTMLElement).closest<HTMLElement>('[data-batch]')
@@ -160,10 +175,11 @@ export function FefoInteractive({ batches, week, children }: { batches: DetailBa
       {/* Tangani minggu ini: selalu terlihat, fallback keyboard untuk balok kecil */}
       <section aria-labelledby="minggu-title" className="mt-6 grid gap-x-6 gap-y-4 border-t border-hairline pt-5 lg:grid-cols-[216px_minmax(0,1fr)]">
         <div>
-          <h3 id="minggu-title" className="text-[16px] leading-6 font-medium text-ink">Tangani minggu ini</h3>
-          <p className="mt-1 text-[13px] leading-5 text-ink-2">
-            Batch yang diblokir dan batch Kritis yang kedaluwarsa dalam 7 hari. Klik untuk melihat baloknya di rak.
-          </p>
+          <div className="flex items-center gap-2">
+            <h3 id="minggu-title" className="text-[16px] leading-6 font-medium text-ink">Tangani minggu ini</h3>
+            <TermInfo term="minggu" />
+          </div>
+          <p className="mt-1 text-[13px] leading-5 text-ink-2">{TERMS.minggu.hint}</p>
         </div>
         <div className="min-w-0">
           <div className="mb-4 border-b border-hairline pb-2">
@@ -227,6 +243,15 @@ export function FefoInteractive({ batches, week, children }: { batches: DetailBa
           aria-labelledby="callout-sku"
           tabIndex={-1}
           data-testid="batch-callout"
+          onKeyDown={(e) => {
+            // Shift+Tab keluar dari callout (dari callout itu sendiri atau tombol pertamanya) → kembali ke pembukanya
+            if (e.key !== 'Tab' || !e.shiftKey) return
+            const first = callout.current?.querySelector<HTMLElement>('button, a[href]')
+            if (e.target === callout.current || e.target === first) {
+              e.preventDefault()
+              close(true)
+            }
+          }}
           onBlur={(e) => {
             const next = e.relatedTarget as HTMLElement | null
             if (next && !callout.current?.contains(next) && !detailOpen.current) close(false)

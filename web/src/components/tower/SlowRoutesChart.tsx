@@ -45,7 +45,9 @@ export function SlowRoutesChart({ routes }: { routes: Route[] }) {
           )
         })}
       </ol>
-      <table className="sr-only">
+      {/* sr-only di pembungkus, bukan di <table>: tabel mengabaikan lebar 1px dan melebarkan halaman di HP */}
+      <div className="sr-only">
+      <table>
         <caption>5 rute paling lambat terhadap target lead time</caption>
         <thead><tr><th scope="col">Rute</th><th scope="col">Rata-rata (jam)</th><th scope="col">Target (jam)</th><th scope="col">Selisih</th><th scope="col">Perjalanan</th></tr></thead>
         <tbody>
@@ -57,6 +59,7 @@ export function SlowRoutesChart({ routes }: { routes: Route[] }) {
           ))}
         </tbody>
       </table>
+      </div>
     </figure>
   )
 }

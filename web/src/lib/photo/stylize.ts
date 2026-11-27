@@ -50,7 +50,20 @@ export class StylizeError extends Error {
 /** Pesan untuk sopir (bahasa awam). Detail teknis tidak ditampilkan. */
 export function stylizeErrorMessage(e: unknown): string {
   if (e instanceof StylizeError && e.code === 'unsupported') return 'Format foto tidak didukung, ambil ulang dengan kamera.'
-  return 'Foto gagal diproses. Coba ambil ulang.'
+  return 'Foto gagal diproses, coba ambil ulang.'
+}
+
+/**
+ * Gagal decode karena memori/sumber daya (foto 48 MP di HP murah), bukan karena formatnya:
+ * RangeError, QuotaExceededError/NotReadableError/EncodingError dengan kata memori, atau pesan "memory"/"allocat".
+ * Ini dipetakan ke 'failed' ("coba ambil ulang"), bukan 'unsupported' ("format tidak didukung").
+ */
+export function isResourceError(e: unknown): boolean {
+  if (e instanceof RangeError) return true
+  const name = typeof e === 'object' && e !== null && 'name' in e ? String((e as { name: unknown }).name) : ''
+  const msg = typeof e === 'object' && e !== null && 'message' in e ? String((e as { message: unknown }).message) : ''
+  if (name === 'QuotaExceededError') return true
+  return /out of memory|memory|allocat|too large|exceeds/i.test(msg)
 }
 
 // ---------------------------------------------------------------- langkah piksel (murni)
@@ -242,7 +255,7 @@ export async function stylizePhoto(file: Blob, opts: StylizeOptions & { maxSide?
   try {
     bmp = await createImageBitmap(file, { imageOrientation: 'from-image' })
   } catch (e) {
-    throw new StylizeError('unsupported', e)
+    throw new StylizeError(isResourceError(e) ? 'failed' : 'unsupported', e)
   }
   try {
     const scale = Math.min(1, (opts.maxSide ?? MAX_SIDE) / Math.max(bmp.width, bmp.height))
