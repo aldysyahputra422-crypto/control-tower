@@ -1,0 +1,18 @@
+export const DEMURRAGE_COST_PER_NIGHT = 750_000
+export const TRANSPORT_COST_PER_CARTON_KM = 120
+export const TRUCK_COST_PER_HOUR = 85_000
+export const MAX_TRUCKS_PER_DAY = 2
+export const BOOKING_HORIZON_DAYS = 14
+export const SESSION_DAILY_ATTEMPT_LIMIT = 20
+export const ACCURACY_THRESHOLD = 0.98
+export const LATE_ROUTE_THRESHOLD = 0.2
+export const QUOTA_BUSY_THRESHOLD = 0.8
+export const COVER_DAYS_TARGET = 7
+export const PHOTO_MAX_BYTES = 5 * 1024 * 1024
+
+export const SLOT_WINDOWS = { 1: '08.00–11.00', 2: '13.00–16.00' } as const
+
+export const CHILLED_MIN_C = 2
+export const CHILLED_MAX_C = 8
+export const FROZEN_MAX_C = -18
+export const EXCURSION_MIN_CONSECUTIVE = 4
