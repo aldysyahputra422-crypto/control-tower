@@ -219,6 +219,22 @@ describe('getTowerData (mengubah data)', () => {
     expect(shared.phoneMasked).toMatch(/^08\d{2}\*{4}\d{4}$/)
   })
 
+  it('lead time: perjalanan yang tiba hari ini tapi setelah `now` belum dihitung', async () => {
+    const before = await getTowerData({ ...base })
+    const [route] = await db.select().from(t.routes).limit(1)
+    await db.insert(t.shipments).values({
+      sjCode: 'SJ-TEST-LATER', factoryCode: route.factoryCode, warehouseCode: route.warehouseCode, routeId: route.id,
+      plannedDate: TODAY, departedAt: new Date(NOW.getTime() - 3 * 3_600_000), arrivedAt: new Date(NOW.getTime() + 2 * 3_600_000),
+      targetHours: route.targetHours,
+    })
+    const after = await getTowerData({ ...base })
+    expect(after.kpi.leadTimeTrips).toBe(before.kpi.leadTimeTrips)
+    expect(after.leadTimeDaily.at(-1)).toEqual(before.leadTimeDaily.at(-1))
+    // setelah now melewati jam tiba → ikut terhitung
+    const later = await getTowerData({ ...base, now: new Date(NOW.getTime() + 2 * 3_600_000) })
+    expect(later.kpi.leadTimeTrips).toBe(before.kpi.leadTimeTrips + 1)
+  })
+
   it('pembacaan suhu setelah `now` diabaikan', async () => {
     const before = await getTowerData({ ...base, warehouse: 'SBY' })
     const frozenBefore = before.fefo[0].zones.find((z) => z.zone === 'frozen')!

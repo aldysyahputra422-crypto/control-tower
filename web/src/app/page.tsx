@@ -1,7 +1,6 @@
 import type { Metadata } from 'next'
 import { connection } from 'next/server'
 import { Suspense } from 'react'
-import { Card } from '@/components/ui/Card'
 import { CardTitle } from '@/components/ui/CardTitle'
 import { Tag } from '@/components/ui/Badge'
 import { BigNumber } from '@/components/ui/BigNumber'
@@ -14,6 +13,10 @@ import { VarBreakdown } from '@/components/tower/VarBreakdown'
 import { StockMix } from '@/components/tower/StockMix'
 import { SlowRoutesChart } from '@/components/tower/SlowRoutesChart'
 import { TrucksToday } from '@/components/tower/TrucksToday'
+import { FefoMatrix } from '@/components/tower/FefoMatrix'
+import { AdvisorList } from '@/components/tower/AdvisorList'
+import { GateInLog } from '@/components/tower/GateInLog'
+import { PanelBoundary } from '@/components/tower/PanelBoundary'
 import { changeBadge } from '@/lib/change'
 import { DEMURRAGE_COST_PER_NIGHT } from '@/lib/domain/constants'
 import { todayWIB } from '@/lib/domain/dates'
@@ -46,17 +49,9 @@ function Header({ children }: { children?: React.ReactNode }) {
   )
 }
 
-function Soon({ id, title, note, className }: { id: string; title: string; note: string; className: string }) {
-  return (
-    <Card tone="soft" id={id} aria-labelledby={`${id}-title`} className={`flex flex-col ${className}`}>
-      <CardTitle id={`${id}-title`}>{title}</CardTitle>
-      <div className="mt-4 flex flex-1 flex-col items-start justify-center gap-2 rounded-[18px] border border-dashed border-black/10 p-6">
-        <span className="inline-flex h-6 items-center rounded-full bg-black/[0.05] px-2.5 text-[12px] font-medium text-neutral-700">Segera</span>
-        <p className="max-w-[46ch] text-[13px] leading-snug text-neutral-500">{note}</p>
-      </div>
-    </Card>
-  )
-}
+const FEFO_CLS = 'md:order-4 md:col-span-2 xl:order-none xl:col-span-12'
+const ADVISOR_CLS = 'md:order-5 md:col-span-2 xl:order-none xl:col-span-12'
+const GATE_CLS = 'md:order-6 md:col-span-2 xl:order-none xl:col-span-12'
 
 function Dashboard({ d, demo }: { d: TowerData; demo: boolean }) {
   const { kpi } = d
@@ -145,21 +140,15 @@ function Dashboard({ d, demo }: { d: TowerData; demo: boolean }) {
         </KpiCard>
       </div>
 
-      <Soon
-        id="fefo" className="min-h-[300px] md:order-4 md:col-span-2 xl:order-none xl:col-span-12"
-        title="Matriks FEFO per Gudang × Batch"
-        note="Kotak berwarna per batch (hijau, kuning, merah, hitam) dengan suhu terkini tiap zona chilled dan frozen."
-      />
-      <Soon
-        id="advisor" className="min-h-[340px] md:order-5 md:col-span-2 xl:order-none xl:col-span-5"
-        title="Advisor: Aksi Teratas"
-        note="Lima saran tindakan berbasis aturan, diurutkan menurut dampak rupiah."
-      />
-      <Soon
-        id="gate-in" className="min-h-[340px] md:order-6 md:col-span-2 xl:order-none xl:col-span-7"
-        title="Log Gate-In"
-        note="Truk terjadwal, tiba, dan selesai bongkar beserta foto plat nomor."
-      />
+      <PanelBoundary title="Matriks FEFO per Gudang × Batch" className={FEFO_CLS}>
+        <FefoMatrix fefo={d.fefo} className={FEFO_CLS} />
+      </PanelBoundary>
+      <PanelBoundary title="Advisor: Aksi Teratas" className={ADVISOR_CLS}>
+        <AdvisorList advice={d.advice} warehouses={d.warehouses} className={ADVISOR_CLS} />
+      </PanelBoundary>
+      <PanelBoundary title="Log Gate-In" className={GATE_CLS}>
+        <GateInLog rows={d.gateLog} today={d.today} className={GATE_CLS} />
+      </PanelBoundary>
     </div>
   )
 }
@@ -195,7 +184,9 @@ function TowerSkeleton() {
         <div className={`${block} h-[560px] xl:col-span-3`} />
         <div className={`${block} h-[560px] md:order-3 md:col-span-2 xl:order-none xl:col-span-6`} />
         <div className={`${block} h-[560px] md:order-2 xl:order-none xl:col-span-3`} />
-        <div className={`${block} h-[300px] md:order-4 md:col-span-2 xl:order-none xl:col-span-12`} />
+        <div className={`${block} h-[640px] ${FEFO_CLS}`} />
+        <div className={`${block} h-[300px] ${ADVISOR_CLS}`} />
+        <div className={`${block} h-[520px] ${GATE_CLS}`} />
       </div>
     </div>
   )

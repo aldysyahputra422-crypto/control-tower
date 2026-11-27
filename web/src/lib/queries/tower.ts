@@ -169,10 +169,16 @@ export async function getTowerData(args: TowerArgs): Promise<TowerData> {
     cartons: sql<string>`avg(${t.demandDaily.cartons})`,
   }).from(t.demandDaily).groupBy(t.demandDaily.warehouseCode, t.demandDaily.skuCode)
   const distRows = await db.select().from(t.distances)
+  // Satu pencarian indeks (wh, zone, ts desc) per gudang × zona, bukan sort penuh DISTINCT ON.
   const latestTemps = await db.execute<{ warehouse_code: string; zone: string; ts: Date | string; celsius: string }>(sql`
-    select distinct on (warehouse_code, zone) warehouse_code, zone, ts, celsius
-    from temperature_readings where ts <= ${now.toISOString()}
-    order by warehouse_code, zone, ts desc`)
+    select w.code as warehouse_code, z.zone, r.ts, r.celsius
+    from warehouses w
+    cross join (values ('chilled'), ('frozen')) as z(zone)
+    cross join lateral (
+      select tr.ts, tr.celsius from temperature_readings tr
+      where tr.warehouse_code = w.code and tr.zone = z.zone and tr.ts <= ${now.toISOString()}
+      order by tr.ts desc limit 1
+    ) r`)
   const recentTemps = await db.select().from(t.temperatureReadings).where(and(
     gt(t.temperatureReadings.ts, new Date(now.getTime() - DAY_MS)), lte(t.temperatureReadings.ts, now),
   ))
@@ -228,7 +234,7 @@ export async function getTowerData(args: TowerArgs): Promise<TowerData> {
   const legsAll: (ShipmentLeg & { warehouseCode: string })[] = shipRows.map((s) => ({
     routeId: s.routeId, warehouseCode: s.warehouseCode, departedAt: s.departedAt!, arrivedAt: s.arrivedAt!,
     arrivedDate: todayWIB(s.arrivedAt!), targetHours: Number(s.targetHours),
-  })).filter((l) => l.arrivedAt.getTime() <= now.getTime() || l.arrivedDate <= today)
+  })).filter((l) => l.arrivedAt.getTime() <= now.getTime())
   const legs = (a: string, b: string) => legsAll.filter((l) => matchWh(l.warehouseCode) && inPeriod(l.arrivedDate, a, b))
   const shared = rejectionRows.filter((r) => r.scope === 'shared' && matchWh(r.warehouseCode))
   const demurrage = (a: string, b: string) => demurrageSavings(shared.filter((r) => inPeriod(r.date, a, b)))
