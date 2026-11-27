@@ -2,7 +2,8 @@ import { SLOT_WINDOWS } from '@/lib/domain/constants'
 import { formatTanggal } from '@/lib/domain/dates'
 import type { Alternative, WaInfo } from './types'
 import { WaBubble } from './WaBubble'
-import { CardTitle, Chevron, btnSecondary } from './ui'
+import { CardTitle } from '@/components/ui/CardTitle'
+import { Chevron, btnSecondary } from './ui'
 
 export function ResultRejected({
   warehouseName, date, alternatives, wa, onPick, onBack,

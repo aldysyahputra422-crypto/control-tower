@@ -4,7 +4,7 @@ import { connection } from 'next/server'
 import { Suspense } from 'react'
 import { db } from '@/lib/db/client'
 import { warehouses } from '@/lib/db/schema'
-import { BOOKING_HORIZON_DAYS } from '@/lib/domain/constants'
+import { BOOKING_HORIZON_DAYS, WAREHOUSE_ORDER } from '@/lib/domain/constants'
 import { addDays, todayWIB } from '@/lib/domain/dates'
 import { CheckinForm } from '@/components/checkin/CheckinForm'
 
@@ -15,8 +15,7 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = { themeColor: '#F2F3F5' }
 
-// urutan rute dari pabrik: Kejayan, Sidoarjo, Mojokerto, Surabaya
-const ORDER = ['KJY', 'SDA', 'MJK', 'SBY']
+const ORDER: readonly string[] = WAREHOUSE_ORDER
 
 async function Portal() {
   await connection() // tanggal WIB & DB dibaca per permintaan

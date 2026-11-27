@@ -41,7 +41,7 @@ type Q = typeof db | Tx
 
 const isDemo = () => process.env.DEMO_MODE === 'true'
 /** Di mode non-demo semua booking berada di satu buku bersama. */
-const effectiveScope = (scope: string) => (isDemo() ? scope : 'shared')
+export const effectiveScope = (scope: string) => (isDemo() ? scope : 'shared')
 /** Okupansi = data seed/bersama ∪ sandbox pengunjung. */
 const visibleScopes = (scope: string) => Array.from(new Set(['shared', scope]))
 

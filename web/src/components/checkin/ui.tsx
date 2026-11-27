@@ -1,23 +1,3 @@
-import type { ReactNode } from 'react'
-
-/** Judul kartu: kotak lime 12px + teks. */
-export function CardTitle({ id, children, as: Tag = 'h2' }: { id?: string; children: ReactNode; as?: 'h2' | 'h3' }) {
-  return (
-    <Tag id={id} className="flex items-center gap-2.5 text-[15px] font-medium text-ink">
-      <span aria-hidden className="size-3 shrink-0 rounded-[3px] bg-lime" />
-      {children}
-    </Tag>
-  )
-}
-
-export function Card({ children, className = '', ...rest }: { children: ReactNode; className?: string } & React.HTMLAttributes<HTMLElement>) {
-  return (
-    <section {...rest} className={`rounded-card bg-card p-5 ${className}`}>
-      {children}
-    </section>
-  )
-}
-
 export function Chevron({ className = '' }: { className?: string }) {
   return (
     <svg aria-hidden viewBox="0 0 16 16" className={`size-4 shrink-0 ${className}`} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">

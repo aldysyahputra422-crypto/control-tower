@@ -21,3 +21,7 @@ export const CHILLED_MIN_C = 2
 export const CHILLED_MAX_C = 8
 export const FROZEN_MAX_C = -18
 export const EXCURSION_MIN_CONSECUTIVE = 4
+
+/** Urutan gudang dari pabrik: Kejayan, Sidoarjo, Mojokerto, Surabaya. */
+export const WAREHOUSE_ORDER = ['KJY', 'SDA', 'MJK', 'SBY'] as const
+export type WarehouseCode = (typeof WAREHOUSE_ORDER)[number]

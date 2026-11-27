@@ -1,5 +1,5 @@
 import type { WaInfo } from './types'
-import { CardTitle } from './ui'
+import { CardTitle } from '@/components/ui/CardTitle'
 
 const STATUS: Record<WaInfo['status'], { label: string; dot: string }> = {
   terkirim: { label: 'Terkirim ke WhatsApp', dot: 'bg-hijau' },

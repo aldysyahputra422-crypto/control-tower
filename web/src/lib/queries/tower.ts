@@ -1,0 +1,353 @@
+import { and, gt, gte, inArray, lte, sql } from 'drizzle-orm'
+import { db } from '@/lib/db/client'
+import * as t from '@/lib/db/schema'
+import { effectiveScope, listBookings, type BookingStatus } from '@/lib/booking/service'
+import { buildAdvice, type Advice, type AdvisorInput } from '@/lib/domain/advisor'
+import {
+  BOOKING_HORIZON_DAYS, MAX_TRUCKS_PER_DAY, SLOT_WINDOWS, WAREHOUSE_ORDER,
+} from '@/lib/domain/constants'
+import { addDays, todayWIB } from '@/lib/domain/dates'
+import { fefoStatus, valueAtRisk, type FefoStatus } from '@/lib/domain/fefo'
+import {
+  avgLeadTimeHours, damageReturnRate, demurrageSavings, slowestRoutes, stockAccuracy, zoneStatus,
+} from '@/lib/domain/kpi'
+import { maskPhone, normalizePhone } from '@/lib/domain/phone'
+import type { RangeDays, TowerFilters, WarehouseFilter } from './filters'
+
+export type Zone = 'chilled' | 'frozen'
+
+export type TowerArgs = {
+  scope: string
+  warehouse: WarehouseFilter
+  rangeDays: RangeDays
+  /** 'YYYY-MM-DD' WIB */
+  today: string
+  /** Batas atas pembacaan suhu (ts <= now). Default: jam sekarang. */
+  now?: Date
+}
+
+export type Rupiah = { trucks: number; rupiah: number }
+
+export type TowerData = {
+  today: string
+  filters: TowerFilters
+  /** Periode berjalan dan periode sebelumnya yang sama panjang (inklusif). */
+  period: { from: string; to: string; prevFrom: string; prevTo: string }
+  warehouses: { code: string; name: string }[]
+  kpi: {
+    /** Σ nilai batch merah + hitam (snapshot stok saat ini). */
+    valueAtRisk: number
+    /** Σ nilai batch kuning. */
+    nilaiWaspada: number
+    batchesAtRisk: number
+    batchesWaspada: number
+    /** Rasio 0–1 dari cycle count di periode. */
+    stockAccuracy: number
+    stockAccuracyCounts: number
+    /** Rasio 0–1 dari penerimaan di periode. */
+    damageReturnRate: number
+    avgLeadTimeHours: number
+    targetLeadTimeHours: number
+    leadTimeTrips: number
+    /** Riwayat penolakan bersama (seed) di periode; tidak terpengaruh sesi demo. */
+    demurrage: Rupiah
+    /** Penolakan di sandbox pemanggil (semua tanggal); nol di luar mode demo. */
+    demurrageSession: Rupiah
+    /**
+     * Nilai periode sebelumnya untuk badge perubahan; null bila periode itu tanpa data.
+     * VaR/nilai waspada tidak punya pembanding: stok adalah snapshot, tidak ada riwayat stok.
+     */
+    prev: {
+      stockAccuracy: number | null
+      damageReturnRate: number | null
+      avgLeadTimeHours: number | null
+      demurrage: Rupiah | null
+    }
+  }
+  leadTimeDaily: { date: string; avgHours: number | null; trips: number }[]
+  slowRoutes: {
+    routeId: string; label: string; avgHours: number; targetHours: number; delayPct: number; trips: number
+  }[]
+  trucksToday: {
+    code: string; name: string; used: number; capacity: number
+    slots: { slot: 1 | 2; window: string; plate: string | null; status: BookingStatus | null }[]
+  }[]
+  fefo: {
+    code: string; name: string
+    zones: { zone: Zone; currentC: number | null; readingAt: string | null; status: 'normal' | 'menyimpang' }[]
+    /** Status gudang = zona terburuk. */
+    status: 'normal' | 'menyimpang'
+    batches: {
+      id: string; skuCode: string; skuName: string; zone: Zone; qtyCartons: number; unitCostRp: number
+      expiry: string; daysLeft: number; damaged: boolean; status: FefoStatus; valueRp: number
+    }[]
+  }[]
+  advice: Advice[]
+  gateLog: {
+    id: string; warehouseCode: string; warehouseName: string; date: string; slot: 1 | 2; slotWindow: string
+    sjCode: string; driverName: string; phoneMasked: string; plate: string; gatePass: string
+    photoTruckKey: string | null; photoDocKey: string | null
+    status: BookingStatus; waStatus: string; createdAt: string
+    /** Boleh diubah statusnya oleh pemanggil (milik sandbox-nya di demo; selalu di non-demo). */
+    editable: boolean
+  }[]
+}
+
+const DAY_MS = 86_400_000
+const dayNum = (d: string) => Date.parse(`${d}T00:00:00Z`) / DAY_MS
+const rank = (c: string) => {
+  const i = (WAREHOUSE_ORDER as readonly string[]).indexOf(c)
+  return i < 0 ? 99 : i
+}
+const byOrder = <T extends { code: string }>(a: T, b: T) => rank(a.code) - rank(b.code) || a.code.localeCompare(b.code)
+const inPeriod = (d: string, from: string, to: string) => d >= from && d <= to
+
+function maskedPhone(raw: string): string {
+  const p = normalizePhone(raw)
+  return p ? maskPhone(p) : '****'
+}
+
+type ShipmentLeg = { routeId: string; arrivedDate: string; departedAt: Date; arrivedAt: Date; targetHours: number }
+
+function leadTime(legs: ShipmentLeg[]) {
+  const avg = avgLeadTimeHours(legs)
+  const target = legs.length ? legs.reduce((a, l) => a + l.targetHours, 0) / legs.length : 0
+  return { avg, target, trips: legs.length }
+}
+
+function routeSummary(
+  legs: ShipmentLeg[], routes: { id: string; targetHours: number; label: string; warehouseCode: string }[],
+) {
+  return routes.flatMap((r) => {
+    const own = legs.filter((l) => l.routeId === r.id)
+    if (own.length === 0) return []
+    return [{ routeId: r.id, label: r.label, warehouseCode: r.warehouseCode, avgHours: avgLeadTimeHours(own), targetHours: r.targetHours, trips: own.length }]
+  })
+}
+
+/** Semua angka halaman Control Tower dalam satu objek (dipakai Task 11–13). */
+export async function getTowerData(args: TowerArgs): Promise<TowerData> {
+  const { scope, warehouse, rangeDays, today } = args
+  const now = args.now ?? new Date()
+  const demo = effectiveScope(scope) !== 'shared'
+  const whFilter = warehouse === 'ALL' ? null : warehouse
+  const matchWh = (code: string) => whFilter === null || code === whFilter
+
+  const from = addDays(today, -(rangeDays - 1))
+  const prevTo = addDays(from, -1)
+  const prevFrom = addDays(prevTo, -(rangeDays - 1))
+  const advisorFrom = addDays(today, -29)
+
+  // ── data mentah (berurutan agar ramah pool kecil) ──────────────────────────
+  const whRows = (await db.select({ code: t.warehouses.code, name: t.warehouses.name }).from(t.warehouses)).sort(byOrder)
+  const names = new Map(whRows.map((w) => [w.code, w.name]))
+  const factoryRows = await db.select({ code: t.factories.code, name: t.factories.name }).from(t.factories)
+  const factoryName = new Map(factoryRows.map((f) => [f.code, f.name]))
+  const routeRows = (await db.select().from(t.routes)).map((r) => ({
+    id: r.id, warehouseCode: r.warehouseCode, targetHours: Number(r.targetHours),
+    label: `${factoryName.get(r.factoryCode) ?? r.factoryCode} → ${names.get(r.warehouseCode) ?? r.warehouseCode}`,
+  }))
+  const skuRows = await db.select().from(t.skus)
+  const sku = new Map(skuRows.map((s) => [s.code, s]))
+  const batchRows = await db.select().from(t.batches)
+  const countRows = await db.select().from(t.cycleCounts)
+    .where(gte(t.cycleCounts.countDate, prevFrom < advisorFrom ? prevFrom : advisorFrom))
+  const receiptRows = await db.select().from(t.receipts).where(gte(t.receipts.receiptDate, prevFrom))
+  const earliest = prevFrom < advisorFrom ? prevFrom : advisorFrom
+  const shipRows = await db.select({
+    routeId: t.shipments.routeId, warehouseCode: t.shipments.warehouseCode,
+    departedAt: t.shipments.departedAt, arrivedAt: t.shipments.arrivedAt, targetHours: t.shipments.targetHours,
+  }).from(t.shipments).where(and(
+    sql`${t.shipments.arrivedAt} is not null`, sql`${t.shipments.departedAt} is not null`,
+    gte(t.shipments.arrivedAt, new Date(`${earliest}T00:00:00+07:00`)),
+  ))
+  const rejectionRows = await db.select({
+    scope: t.rejections.scope, warehouseCode: t.rejections.warehouseCode, date: t.rejections.date, plate: t.rejections.plate,
+  }).from(t.rejections).where(inArray(t.rejections.scope, demo ? ['shared', scope] : ['shared']))
+  const demandRows = await db.select({
+    warehouseCode: t.demandDaily.warehouseCode, skuCode: t.demandDaily.skuCode,
+    cartons: sql<string>`avg(${t.demandDaily.cartons})`,
+  }).from(t.demandDaily).groupBy(t.demandDaily.warehouseCode, t.demandDaily.skuCode)
+  const distRows = await db.select().from(t.distances)
+  const latestTemps = await db.execute<{ warehouse_code: string; zone: string; ts: Date | string; celsius: string }>(sql`
+    select distinct on (warehouse_code, zone) warehouse_code, zone, ts, celsius
+    from temperature_readings where ts <= ${now.toISOString()}
+    order by warehouse_code, zone, ts desc`)
+  const recentTemps = await db.select().from(t.temperatureReadings).where(and(
+    gt(t.temperatureReadings.ts, new Date(now.getTime() - DAY_MS)), lte(t.temperatureReadings.ts, now),
+  ))
+  const next7 = await listBookings(scope, today, addDays(today, 6))
+  const logRows = await listBookings(scope, from, addDays(today, BOOKING_HORIZON_DAYS), whFilter ?? undefined)
+
+  // ── FEFO & VaR ───────────────────────────────────────────────────────────────
+  const batches = batchRows.flatMap((b) => {
+    const s = sku.get(b.skuCode)
+    if (!s) return []
+    return [{
+      id: b.id, warehouseCode: b.warehouseCode, skuCode: b.skuCode, skuName: s.name, zone: s.zone as Zone,
+      qtyCartons: b.qtyCartons, unitCostRp: s.unitCostRp, expiry: b.expiryDate,
+      daysLeft: dayNum(b.expiryDate) - dayNum(today), damaged: b.damaged,
+      status: fefoStatus(b.expiryDate, today, b.damaged), valueRp: b.qtyCartons * s.unitCostRp,
+    }]
+  }).sort((a, b) => (a.expiry < b.expiry ? -1 : a.expiry > b.expiry ? 1 : a.id < b.id ? -1 : 1))
+  const scopedBatches = batches.filter((b) => matchWh(b.warehouseCode))
+  const v = valueAtRisk(scopedBatches.map((b) => ({ expiry: b.expiry, qty: b.qtyCartons, unitCost: b.unitCostRp, damaged: b.damaged })), today)
+
+  const zonesByWh = new Map<string, TowerData['fefo'][number]['zones']>()
+  for (const w of whRows) {
+    const zs = (['chilled', 'frozen'] as const).map((zone) => {
+      const latest = latestTemps.rows.find((r) => r.warehouse_code === w.code && r.zone === zone)
+      const readings = recentTemps.filter((r) => r.warehouseCode === w.code)
+        .map((r) => ({ ts: r.ts.toISOString(), celsius: Number(r.celsius), zone: r.zone }))
+      return {
+        zone,
+        currentC: latest ? Number(latest.celsius) : null,
+        readingAt: latest ? new Date(latest.ts).toISOString() : null,
+        status: zoneStatus(readings, zone, now),
+      }
+    })
+    zonesByWh.set(w.code, zs)
+  }
+
+  const fefo: TowerData['fefo'] = whRows.filter((w) => matchWh(w.code)).map((w) => {
+    const zones = zonesByWh.get(w.code)!
+    return {
+      code: w.code, name: w.name, zones,
+      status: zones.some((z) => z.status === 'menyimpang') ? 'menyimpang' : 'normal',
+      batches: scopedBatches.filter((b) => b.warehouseCode === w.code).map((b) => ({
+        id: b.id, skuCode: b.skuCode, skuName: b.skuName, zone: b.zone, qtyCartons: b.qtyCartons, unitCostRp: b.unitCostRp,
+        expiry: b.expiry, daysLeft: b.daysLeft, damaged: b.damaged, status: b.status, valueRp: b.valueRp,
+      })),
+    }
+  })
+
+  // ── KPI periode ──────────────────────────────────────────────────────────────
+  const counts = (a: string, b: string) => countRows.filter((c) => matchWh(c.warehouseCode) && inPeriod(c.countDate, a, b))
+  const receipts = (a: string, b: string) => receiptRows.filter((r) => matchWh(r.warehouseCode) && inPeriod(r.receiptDate, a, b))
+    .map((r) => ({ received: r.qtyReceived, damaged: r.qtyDamaged, returned: r.qtyReturned }))
+  const legsAll: (ShipmentLeg & { warehouseCode: string })[] = shipRows.map((s) => ({
+    routeId: s.routeId, warehouseCode: s.warehouseCode, departedAt: s.departedAt!, arrivedAt: s.arrivedAt!,
+    arrivedDate: todayWIB(s.arrivedAt!), targetHours: Number(s.targetHours),
+  })).filter((l) => l.arrivedAt.getTime() <= now.getTime() || l.arrivedDate <= today)
+  const legs = (a: string, b: string) => legsAll.filter((l) => matchWh(l.warehouseCode) && inPeriod(l.arrivedDate, a, b))
+  const shared = rejectionRows.filter((r) => r.scope === 'shared' && matchWh(r.warehouseCode))
+  const demurrage = (a: string, b: string) => demurrageSavings(shared.filter((r) => inPeriod(r.date, a, b)))
+
+  const curCounts = counts(from, today)
+  const prevCounts = counts(prevFrom, prevTo)
+  const curReceipts = receipts(from, today)
+  const prevReceipts = receipts(prevFrom, prevTo)
+  const curLegs = legs(from, today)
+  const prevLegs = legs(prevFrom, prevTo)
+  const lt = leadTime(curLegs)
+  const prevShared = shared.filter((r) => inPeriod(r.date, prevFrom, prevTo))
+
+  const kpi: TowerData['kpi'] = {
+    valueAtRisk: v.var,
+    nilaiWaspada: v.waspada,
+    batchesAtRisk: scopedBatches.filter((b) => b.status === 'merah' || b.status === 'hitam').length,
+    batchesWaspada: scopedBatches.filter((b) => b.status === 'kuning').length,
+    stockAccuracy: stockAccuracy(curCounts),
+    stockAccuracyCounts: curCounts.length,
+    damageReturnRate: damageReturnRate(curReceipts),
+    avgLeadTimeHours: lt.avg,
+    targetLeadTimeHours: lt.target,
+    leadTimeTrips: lt.trips,
+    demurrage: demurrage(from, today),
+    demurrageSession: demo
+      ? demurrageSavings(rejectionRows.filter((r) => r.scope === scope && matchWh(r.warehouseCode)))
+      : { trucks: 0, rupiah: 0 },
+    prev: {
+      stockAccuracy: prevCounts.length ? stockAccuracy(prevCounts) : null,
+      damageReturnRate: prevReceipts.length ? damageReturnRate(prevReceipts) : null,
+      avgLeadTimeHours: prevLegs.length ? avgLeadTimeHours(prevLegs) : null,
+      demurrage: prevReceipts.length || prevLegs.length || prevShared.length ? demurrageSavings(prevShared) : null,
+    },
+  }
+
+  // ── grafik ───────────────────────────────────────────────────────────────────
+  const leadTimeDaily: TowerData['leadTimeDaily'] = Array.from({ length: rangeDays }, (_, i) => {
+    const date = addDays(from, i)
+    const day = curLegs.filter((l) => l.arrivedDate === date)
+    return { date, avgHours: day.length ? avgLeadTimeHours(day) : null, trips: day.length }
+  })
+  const scopedRoutes = routeRows.filter((r) => matchWh(r.warehouseCode))
+  const curRoutes = routeSummary(curLegs, scopedRoutes)
+  const meta = new Map(curRoutes.map((r) => [r.routeId, r]))
+  const slowRoutes = slowestRoutes(curRoutes, 5).map((r) => ({
+    routeId: r.routeId, label: meta.get(r.routeId)!.label, avgHours: r.avgHours, targetHours: r.targetHours,
+    delayPct: r.delayPct, trips: meta.get(r.routeId)!.trips,
+  }))
+
+  // ── truk hari ini (scope-aware: shared ∪ sandbox) ────────────────────────────
+  const trucksToday: TowerData['trucksToday'] = whRows.map((w) => {
+    const rows = next7.filter((b) => b.warehouseCode === w.code && b.date === today)
+    const slots = ([1, 2] as const).map((slot) => {
+      const b = rows.find((r) => r.slot === slot)
+      return { slot, window: SLOT_WINDOWS[slot], plate: b?.plate ?? null, status: (b?.status as BookingStatus) ?? null }
+    })
+    return { code: w.code, name: w.name, used: slots.filter((s) => s.plate !== null).length, capacity: MAX_TRUCKS_PER_DAY, slots }
+  })
+
+  // ── advisor ──────────────────────────────────────────────────────────────────
+  const km = new Map(distRows.map((d) => [`${d.fromCode}|${d.toCode}`, Number(d.km)]))
+  const stock = new Map<string, number>()
+  for (const b of batches) {
+    if (b.status === 'hitam') continue
+    const k = `${b.warehouseCode}|${b.skuCode}`
+    stock.set(k, (stock.get(k) ?? 0) + b.qtyCartons)
+  }
+  const advisorRoutes = routeSummary(legs(advisorFrom, today), scopedRoutes)
+  const advisorInput: AdvisorInput = {
+    today,
+    warehouses: whRows,
+    skus: skuRows.map((s) => ({ code: s.code, name: s.name, unitCostRp: s.unitCostRp })),
+    batches: scopedBatches.map((b) => ({
+      id: b.id, skuCode: b.skuCode, warehouseCode: b.warehouseCode, qtyCartons: b.qtyCartons, expiry: b.expiry, damaged: b.damaged,
+    })),
+    avgDailyDemand: demandRows.map((d) => ({ warehouseCode: d.warehouseCode, skuCode: d.skuCode, cartons: Number(d.cartons) })),
+    stock: [...stock].map(([k, cartons]) => {
+      const [warehouseCode, skuCode] = k.split('|')
+      return { warehouseCode, skuCode, cartons }
+    }),
+    distanceKm: (a, b) => km.get(`${a}|${b}`) ?? km.get(`${b}|${a}`) ?? Number.POSITIVE_INFINITY,
+    routes: advisorRoutes.map((r) => ({
+      routeId: r.routeId, label: r.label, avgHours: r.avgHours, targetHours: r.targetHours, trips30d: r.trips, warehouseCode: r.warehouseCode,
+    })),
+    zones: whRows.filter((w) => matchWh(w.code)).flatMap((w) => zonesByWh.get(w.code)!.map((z) => ({
+      warehouseCode: w.code, zone: z.zone, status: z.status,
+      batchValueRp: batches.filter((b) => b.warehouseCode === w.code && b.zone === z.zone).reduce((a, b) => a + b.valueRp, 0),
+    }))),
+    occupancyNext7: whRows.filter((w) => matchWh(w.code)).flatMap((w) => Array.from({ length: 7 }, (_, i) => {
+      const date = addDays(today, i)
+      return { warehouseCode: w.code, date, used: next7.filter((b) => b.warehouseCode === w.code && b.date === date).length }
+    })),
+    cycleCounts: curCounts.map((c) => ({
+      warehouseCode: c.warehouseCode, skuCode: c.skuCode, systemQty: c.systemQty, physicalQty: c.physicalQty,
+    })),
+  }
+  const advice = buildAdvice(advisorInput)
+
+  // ── log gate-in ──────────────────────────────────────────────────────────────
+  const gateLog: TowerData['gateLog'] = logRows
+    .map((b) => {
+      const slot = b.slot as 1 | 2
+      return {
+        id: b.id, warehouseCode: b.warehouseCode, warehouseName: names.get(b.warehouseCode) ?? b.warehouseCode,
+        date: b.date, slot, slotWindow: SLOT_WINDOWS[slot], sjCode: b.sjCode, driverName: b.driverName,
+        phoneMasked: maskedPhone(b.phone), plate: b.plate, gatePass: b.gatePass,
+        photoTruckKey: b.photoTruckKey, photoDocKey: b.photoDocKey,
+        status: b.status as BookingStatus, waStatus: b.waStatus, createdAt: b.createdAt.toISOString(),
+        editable: demo ? b.scope === scope : true,
+      }
+    })
+    .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : rank(a.warehouseCode) - rank(b.warehouseCode) || a.slot - b.slot))
+
+  return {
+    today,
+    filters: { warehouse, rangeDays },
+    period: { from, to: today, prevFrom, prevTo },
+    warehouses: whRows,
+    kpi, leadTimeDaily, slowRoutes, trucksToday, fefo, advice, gateLog,
+  }
+}

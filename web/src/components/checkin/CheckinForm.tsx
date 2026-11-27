@@ -7,7 +7,8 @@ import { QuotaHint } from './QuotaHint'
 import { ResultAccepted } from './ResultAccepted'
 import { ResultRejected } from './ResultRejected'
 import type { AcceptedBooking, Alternative, DemoCode, FieldName, WaInfo, WarehouseOption } from './types'
-import { CardTitle, Chevron, btnPrimary } from './ui'
+import { CardTitle } from '@/components/ui/CardTitle'
+import { Chevron, btnPrimary } from './ui'
 
 type Values = {
   driverName: string; phone: string; warehouseCode: string; date: string; plate: string; sjCode: string
