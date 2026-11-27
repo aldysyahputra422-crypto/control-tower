@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react'
-import { Thermometer } from 'lucide-react'
+import { ChevronRight, Thermometer } from 'lucide-react'
 import { Card } from '@/components/ui/Card'
 import { CardTitle } from '@/components/ui/CardTitle'
 import { InfoPopover } from '@/components/ui/InfoPopover'
@@ -139,13 +139,30 @@ function RackRow({ row, trackH }: { row: ReturnType<typeof rackSummary>['rows'][
               data-testid={`row-band-${w.code}-${s}`}
               data-count={row.bands[s].count}
               data-rp={row.bands[s].valueRp}
-              className={`min-w-0 text-[12px] leading-4 text-muted ${i ? 'pl-3' : ''}`}
+              className={`min-w-0 ${i ? 'pl-1' : '-ml-2'}`}
             >
-              <p className="text-[14px] leading-5">
-                <span className="font-medium text-ink tabular-nums">{row.bands[s].count}</span>{' '}
-                <span className="text-[13px] text-ink-2">{s === 'hitam' ? 'batch' : FEFO_META[s].count}</span>
-              </p>
-              <p className={`tabular-nums ${RISK_INK[s]}`}>{formatRupiah(row.bands[s].valueRp)}</p>
+              <button
+                type="button"
+                data-band-list={`${w.code}|${s}`}
+                aria-haspopup="dialog"
+                disabled={row.bands[s].count === 0}
+                className="group flex min-h-11 w-full min-w-0 items-center justify-between gap-1 rounded-control px-2 py-1 text-left text-[12px] leading-4 text-muted transition-colors enabled:cursor-pointer enabled:hover:bg-raised focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ink"
+              >
+                <span className="min-w-0">
+                  <span className="block text-[14px] leading-5">
+                    <span className="font-medium text-ink tabular-nums">{row.bands[s].count}</span>{' '}
+                    <span className="text-[13px] text-ink-2">{s === 'hitam' ? 'batch' : FEFO_META[s].count}</span>
+                    {s === 'hitam' ? <span className="sr-only"> expired</span> : null}
+                  </span>
+                  <span className={`block tabular-nums ${RISK_INK[s]}`}>
+                    <span className="sr-only">nilai </span>{formatRupiah(row.bands[s].valueRp)}
+                  </span>
+                  <span className="sr-only">di {w.name}, lihat daftar</span>
+                </span>
+                {row.bands[s].count ? (
+                  <ChevronRight aria-hidden size={16} strokeWidth={1.5} className="shrink-0 text-muted opacity-50 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />
+                ) : null}
+              </button>
             </li>
           ))}
         </ul>
@@ -157,7 +174,7 @@ function RackRow({ row, trackH }: { row: ReturnType<typeof rackSummary>['rows'][
 /** Panel FEFO "Rak umur simpan": tiap gudang = satu rak, tiap batch = satu balok di posisi sisa umurnya. */
 export function FefoRack({ fefo, className = '' }: { fefo: TowerData['fefo']; className?: string }) {
   const sum = rackSummary(fefo)
-  const all: DetailBatch[] = fefo.flatMap((w) => w.batches.map((b) => ({ ...b, warehouseName: w.name })))
+  const all: DetailBatch[] = fefo.flatMap((w) => w.batches.map((b) => ({ ...b, warehouseName: w.name, warehouseCode: w.code })))
   const week = weekList(all)
   const maxStack = Math.max(0, ...fefo.map((w) => Math.max(0, ...layoutRow(w.batches).map((k) => k.stack + 1))))
   const trackH = Math.max(MIN_TRACK, maxStack * PITCH + 16)

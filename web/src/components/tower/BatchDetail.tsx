@@ -10,6 +10,7 @@ import { FEFO_META, ZONE_LABEL, batchRemaining, batchTag, zoneTarget, type ZoneN
 export type DetailBatch = {
   id: string; skuCode: string; skuName: string; zone: ZoneName; qtyCartons: number; unitCostRp: number
   expiry: string; daysLeft: number; damaged: boolean; status: FefoStatus; valueRp: number; warehouseName: string
+  warehouseCode: string
 }
 
 const TAG_INK: Record<FefoStatus, string> = {

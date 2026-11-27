@@ -98,6 +98,77 @@ test('"Tangani minggu ini": ≤ 7 hari urut sisa hari; klik baris membuka balok 
   await expect(rows).toHaveCount(total)
 })
 
+test('ringkasan pita per gudang membuka daftar batch berukuran penuh; baris membuka callout balok yang sama', async ({ page }) => {
+  await page.goto('/')
+  const summary = page.getByTestId('row-band-SDA-kuning')
+  const n = Number(await summary.getAttribute('data-count'))
+  expect(n).toBeGreaterThan(0)
+  const btn = summary.getByRole('button', { name: new RegExp(`^${n} batch waspada .* di Sidoarjo, lihat daftar$`) })
+  const box = await btn.boundingBox()
+  expect(box!.height).toBeGreaterThanOrEqual(44)
+  await btn.click()
+
+  const drawer = page.getByRole('dialog', { name: 'Waspada · Gudang Sidoarjo' })
+  await expect(drawer).toBeVisible()
+  const rows = drawer.getByRole('list', { name: 'Daftar batch Waspada' }).getByRole('button')
+  await expect(rows).toHaveCount(n)
+  await expect(rows.first()).toHaveAccessibleName(/, Waspada/)
+  for (const r of await rows.all()) expect((await r.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  const days = await rows.locator('[data-stamp]').evaluateAll((els) => els.map((e) => Number(e.textContent!.match(/\d+/)![0])))
+  expect(days).toEqual([...days].sort((a, b) => a - b))
+
+  const id = (await rows.nth(2).getAttribute('data-open-batch'))!
+  await rows.nth(2).click()
+  await expect(drawer).toBeHidden()
+  const callout = page.getByTestId('batch-callout')
+  await expect(callout).toBeVisible()
+  await expect(callout).toContainText(id)
+  await expect(callout).toContainText(/Waspada · \d+ hari lagi/)
+  await expect(page.locator(`[data-batch="${id}"]`)).toHaveAttribute('aria-expanded', 'true')
+  await page.keyboard.press('Escape')
+  await expect(callout).toBeHidden()
+  await expect(btn).toBeFocused()
+
+  // "N batch diblokir" membuka daftar Expired semua gudang
+  const blocked = page.getByTestId('minggu-blocked')
+  const total = Number((await blocked.textContent())!.match(/(\d+) batch diblokir/)![1])
+  await blocked.click()
+  const exp = page.getByRole('dialog', { name: 'Expired · semua gudang' })
+  await expect(exp.getByRole('list', { name: 'Daftar batch Expired' }).getByRole('button')).toHaveCount(total)
+  await exp.getByRole('button', { name: 'Tutup' }).click()
+  await expect(exp).toBeHidden()
+  await expect(blocked).toBeFocused()
+})
+
+test('ringkasan pita lewat keyboard: Enter membuka daftar, Enter pada baris membuka callout, Esc kembali ke ringkasan', async ({ page }) => {
+  await page.goto('/')
+  const btn = page.getByTestId('row-band-SDA-hijau').getByRole('button')
+  const n = Number(await page.getByTestId('row-band-SDA-hijau').getAttribute('data-count'))
+  await btn.focus()
+  await page.keyboard.press('Enter')
+  const drawer = page.getByRole('dialog', { name: 'Aman · Gudang Sidoarjo' })
+  await expect(drawer).toBeVisible()
+  await expect(drawer.getByRole('list', { name: 'Daftar batch Aman' }).getByRole('button')).toHaveCount(n)
+  // Esc menutup laci dan fokus kembali ke ringkasan
+  await page.keyboard.press('Escape')
+  await expect(drawer).toBeHidden()
+  await expect(btn).toBeFocused()
+
+  await page.keyboard.press('Enter')
+  await expect(drawer).toBeVisible()
+  const first = drawer.getByRole('list', { name: 'Daftar batch Aman' }).getByRole('button').first()
+  const id = (await first.getAttribute('data-open-batch'))!
+  await first.focus()
+  await page.keyboard.press('Enter')
+  const callout = page.getByTestId('batch-callout')
+  await expect(callout).toBeFocused()
+  await expect(callout).toContainText(id)
+  await expect(callout).toContainText(/Aman · \d+ hari lagi/)
+  await page.keyboard.press('Escape')
+  await expect(callout).toBeHidden()
+  await expect(btn).toBeFocused()
+})
+
 test('advisor menampilkan saran mutasi KJY → SBY', async ({ page }) => {
   // Semua gudang: defisit Yoghurt Stroberi di Surabaya dibagi menurut FEFO lintas sumber —
   // batch Sidoarjo (sisa 3 hari) mendapatkannya lebih dulu, tanpa alokasi ganda.
@@ -241,7 +312,12 @@ test('rak FEFO: satu tab stop per gudang, panah di dalam rak, Enter membuka call
   await expect(callout).toBeHidden()
   await expect(first.first()).toBeFocused()
 
-  // Tab keluar dari rak pertama langsung ke balok pertama rak berikutnya
+  // Tab keluar dari rak: ke 4 tombol ringkasan pita baris itu (pengganti berukuran penuh), lalu balok pertama rak berikutnya
+  const code = rowIds[0].replace('fefo-', '')
+  for (const st of ['hitam', 'merah', 'kuning', 'hijau']) {
+    await page.keyboard.press('Tab')
+    await expect(page.getByTestId(`row-band-${code}-${st}`).getByRole('button')).toBeFocused()
+  }
   await page.keyboard.press('Tab')
   await expect(second.first()).toBeFocused()
 

@@ -140,3 +140,15 @@ export function weekList<T extends RackBatch>(batches: T[]) {
     rest: kritis.length - shown.length,
   }
 }
+
+/**
+ * Semua batch satu gudang × pita (atau semua gudang bila `code` null), urut sisa hari (rusak = 0) lalu id.
+ * Pengganti berukuran penuh untuk balok kecil di rak: tiap ringkasan pita membuka daftar ini.
+ */
+export function bandList<T extends Pick<RackBatch, 'id' | 'daysLeft' | 'damaged' | 'status'> & { warehouseCode: string }>(
+  batches: T[], code: string | null, band: FefoStatus,
+): T[] {
+  return batches
+    .filter((b) => b.status === band && (code === null || b.warehouseCode === code))
+    .sort((a, b) => effDays(a) - effDays(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+}

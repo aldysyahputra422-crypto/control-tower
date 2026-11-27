@@ -2,9 +2,11 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { ArrowRight, ChevronRight } from 'lucide-react'
+import { BandList, type BandSel } from './BandList'
+import { ListRow } from './BatchListRow'
 import { Stamp } from '@/components/ui/Stamp'
 import type { FefoStatus } from '@/lib/domain/fefo'
-import type { weekList } from '@/lib/fefo-rack'
+import { bandList, type weekList } from '@/lib/fefo-rack'
 import { formatDateShort, formatRupiah } from '@/lib/format'
 import { ZONE_LABEL, batchTag } from '@/lib/tower-view'
 import { BatchDetail, type DetailBatch } from './BatchDetail'
@@ -46,29 +48,6 @@ function onArrow(e: KeyboardEvent<HTMLDivElement>) {
   items[j].focus()
 }
 
-function ListRow({ b, onOpen }: { b: DetailBatch; onOpen: (id: string, el: HTMLElement) => void }) {
-  return (
-    <li>
-      <button
-        type="button"
-        data-open-batch={b.id}
-        onClick={(e) => onOpen(b.id, e.currentTarget)}
-        className="grid w-full grid-cols-[48px_minmax(0,1fr)_auto_16px] items-center gap-3 rounded-card px-2 py-2 text-left transition-colors hover:bg-raised focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ink"
-      >
-        <Stamp b={b} />
-        <span className="min-w-0">
-          <span className="block truncate text-[14px] font-medium text-ink">{b.skuName}</span>
-          <span className="block truncate text-[12px] leading-4 text-muted tabular-nums">
-            {b.warehouseName} · <span className="font-mono">{b.id}</span> · {b.qtyCartons} karton
-          </span>
-        </span>
-        <span className="text-right text-[14px] font-medium whitespace-nowrap text-ink tabular-nums">{formatRupiah(b.valueRp)}</span>
-        <ChevronRight aria-hidden size={16} strokeWidth={1.5} className="text-muted" />
-      </button>
-    </li>
-  )
-}
-
 /**
  * Klien tipis di atas rak yang dirender server: delegasi klik/keyboard pada `[data-batch]`, callout ber-stempel
  * di samping balok, daftar "Tangani minggu ini" (fallback keyboard untuk balok kecil), dan dialog detail batch.
@@ -82,6 +61,8 @@ export function FefoInteractive({ batches, week, children }: { batches: DetailBa
   const [detail, setDetail] = useState<DetailBatch | null>(null)
   const detailOpen = useRef(false)
   const [all, setAll] = useState(false)
+  const [band, setBand] = useState<BandSel | null>(null)
+  const bandOpener = useRef<HTMLElement | null>(null)
 
   const block = useCallback((id: string) => wrap.current?.querySelector<HTMLElement>(`[data-batch="${CSS.escape(id)}"]`) ?? null, [])
 
@@ -160,6 +141,14 @@ export function FefoInteractive({ batches, week, children }: { batches: DetailBa
         if (el && list) makeTabStop(list, el)
       }}
       onClick={(e) => {
+        const sum = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-band-list]')
+        if (sum && !sum.disabled) {
+          const [code, status] = sum.dataset.bandList!.split('|') as [string, FefoStatus]
+          close(false)
+          bandOpener.current = sum
+          setBand({ code: code === 'ALL' ? null : code, status })
+          return
+        }
         const el = (e.target as HTMLElement).closest<HTMLElement>('[data-batch]')
         if (!el || !byId.has(el.dataset.batch!)) return
         if (open?.id === el.dataset.batch) close(false)
@@ -177,18 +166,28 @@ export function FefoInteractive({ batches, week, children }: { batches: DetailBa
           </p>
         </div>
         <div className="min-w-0">
-          <div data-testid="minggu-blocked" className="mb-4 grid grid-cols-[48px_minmax(0,1fr)_auto] items-center gap-3 border-b border-hairline px-2 pb-4">
+          <div className="mb-4 border-b border-hairline pb-2">
+          <button
+            type="button"
+            data-testid="minggu-blocked"
+            data-band-list="ALL|hitam"
+            aria-haspopup="dialog"
+            disabled={week.blocked.count === 0}
+            className="grid min-h-11 w-full grid-cols-[48px_minmax(0,1fr)_auto_16px] items-center gap-3 rounded-card px-2 py-2 text-left transition-colors enabled:hover:bg-raised focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ink"
+          >
             <span aria-hidden className="grid h-12 place-items-center rounded-[6px] bg-expired font-mono text-[11px] font-medium tracking-[0.04em] text-white">EXP</span>
-            <div className="min-w-0">
-              <p className="text-[14px] font-medium text-ink tabular-nums">{week.blocked.count} batch diblokir</p>
-              <p className="text-[12px] leading-4 text-muted tabular-nums">
+            <span className="min-w-0">
+              <span className="block text-[14px] font-medium text-ink tabular-nums">{week.blocked.count} batch diblokir</span>
+              <span className="block text-[12px] leading-4 text-muted tabular-nums">
                 Expired atau rusak · {week.blocked.expired} kedaluwarsa, {week.blocked.damaged} rusak · di karantina
-              </p>
-            </div>
-            <p className="text-right">
+              </span>
+            </span>
+            <span className="text-right">
               <span className="block text-[14px] font-medium whitespace-nowrap text-ink tabular-nums">{formatRupiah(week.blocked.valueRp)}</span>
               <span className="block text-[12px] leading-4 text-muted">tidak bisa dijual</span>
-            </p>
+            </span>
+            <ChevronRight aria-hidden size={16} strokeWidth={1.5} className="text-muted" />
+          </button>
           </div>
           <p className="flex justify-between gap-3 px-2 text-[12px] leading-4 text-muted tabular-nums">
             <span>{all ? `Semua batch Kritis · ${week.kritis.length} batch, urut sisa hari` : `Kritis, 7 hari atau kurang · ${week.urgent.length} batch, urut sisa hari`}</span>
@@ -265,6 +264,21 @@ export function FefoInteractive({ batches, week, children }: { batches: DetailBa
         </div>
       ) : null}
 
+      <BandList
+        sel={band}
+        rows={band ? bandList(batches, band.code, band.status) : []}
+        warehouseName={band?.code ? batches.find((x) => x.warehouseCode === band.code)?.warehouseName ?? band.code : null}
+        onPick={(id) => {
+          // tutup daftar tanpa mengembalikan fokus; callout mengambil fokus, Esc kembali ke tombol ringkasan
+          const from = bandOpener.current
+          setBand(null)
+          if (from) requestAnimationFrame(() => show(id, from))
+        }}
+        onClose={() => {
+          setBand(null)
+          bandOpener.current?.focus()
+        }}
+      />
       <BatchDetail
         batch={detail}
         onClose={() => {

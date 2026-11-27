@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { FefoStatus } from '@/lib/domain/fefo'
 import {
-  BAND_BINS, BAND_ORDER, BAND_SPAN, RULER_TICKS, binCenterX, dayToX, layoutRow, rackBin, rackSummary, weekList,
+  BAND_BINS, BAND_ORDER, BAND_SPAN, RULER_TICKS, bandList, binCenterX, dayToX, layoutRow, rackBin, rackSummary, weekList,
 } from '@/lib/fefo-rack'
 
 type B = {
@@ -181,5 +181,32 @@ describe('weekList: "Tangani minggu ini"', () => {
     expect(w.blocked).toEqual({ count: 0, valueRp: 0, expired: 0, damaged: 0 })
     expect(w.shown).toEqual([])
     expect(w.rest).toBe(0)
+  })
+})
+
+describe('bandList: daftar batch satu gudang × pita (pengganti balok kecil)', () => {
+  const rows = [
+    { ...bt(60, 2_000_000, false, 'B-0201'), warehouseCode: 'SDA' },
+    { ...bt(35, 1_000_000, false, 'B-0202'), warehouseCode: 'SDA' },
+    { ...bt(35, 5_000_000, false, 'B-0200'), warehouseCode: 'SDA' },
+    { ...bt(40, 1_000_000, false, 'B-0203'), warehouseCode: 'KJY' },
+    { ...bt(10, 1_000_000, false, 'B-0204'), warehouseCode: 'SDA' },
+    { ...bt(-3, 1_000_000, false, 'B-0205'), warehouseCode: 'SDA' },
+    { ...bt(120, 1_000_000, true, 'B-0206'), warehouseCode: 'KJY' },
+    { ...bt(-8, 1_000_000, false, 'B-0207'), warehouseCode: 'KJY' },
+  ]
+  it('hanya gudang dan pita itu, urut sisa hari lalu id', () => {
+    expect(bandList(rows, 'SDA', 'kuning').map((b) => b.id)).toEqual(['B-0200', 'B-0202', 'B-0201'])
+    expect(bandList(rows, 'SDA', 'merah').map((b) => b.id)).toEqual(['B-0204'])
+    expect(bandList(rows, 'SDA', 'hijau')).toEqual([])
+  })
+  it('Expired: kedaluwarsa paling lama dulu, rusak dihitung 0 hari; null = semua gudang', () => {
+    expect(bandList(rows, 'KJY', 'hitam').map((b) => b.id)).toEqual(['B-0207', 'B-0206'])
+    expect(bandList(rows, null, 'hitam').map((b) => b.id)).toEqual(['B-0207', 'B-0205', 'B-0206'])
+  })
+  it('jumlahnya sama dengan rackSummary untuk baris itu', () => {
+    const fefo = [wh('SDA', 'Sidoarjo', rows.filter((r) => r.warehouseCode === 'SDA'))]
+    const s = rackSummary(fefo).rows[0]
+    for (const st of BAND_ORDER) expect(bandList(rows, 'SDA', st)).toHaveLength(s.bands[st].count)
   })
 })
