@@ -50,6 +50,44 @@ describe('advisor: mutasi', () => {
     })
   })
 
+  test('FEFO: batch lebih awal di X mengurangi surplus dan menentukan m', () => {
+    // A-1 (sisa 10 hari, 40 karton) di depan B-2 (sisa 18 hari, 100 karton); demand KJY 5/hari.
+    // cumAhead(B-2) = 140; surplus = min(100, 140 − 5×18 = 50) = 50; m = floor(140/5) = 28.
+    // Y = SBY: defisit 130, cap 20×18 → qty 50. A-1 sendiri (sisa 10): cumAhead 40, 40−50 < 0 → bukan kandidat.
+    const base = fixtureMutasi()
+    const a = buildAdvice(fixtureMutasi({
+      batches: [
+        { ...base.batches[0], id: 'A-1', qtyCartons: 40, expiry: addDays(TODAY, 10) },
+        { ...base.batches[0], id: 'B-2', qtyCartons: 100, expiry: addDays(TODAY, 18) },
+      ],
+    }))
+    expect(a).toHaveLength(1)
+    expect(a[0]).toMatchObject({
+      kind: 'mutasi',
+      title: 'Pindahkan 50 karton Yoghurt Stroberi 200 ml (batch B-2) dari Kejayan ke Surabaya (± 62 km)',
+      reason: 'Sisa umur 18 hari; di Kejayan baru habis dalam 28 hari.',
+      impactRp: 50 * 150_000 - 50 * 62 * 120,
+    })
+  })
+
+  test('stok LEBIH BELAKANG (kedaluwarsa lebih lama) di X tidak mengubah m', () => {
+    const base = fixtureMutasi()
+    const a = buildAdvice(fixtureMutasi({
+      batches: [
+        base.batches[0], // B-0412, 300 karton, sisa 18 hari
+        { ...base.batches[0], id: 'Z-9', qtyCartons: 1000, expiry: addDays(TODAY, 200) },
+      ],
+      stock: [
+        { warehouseCode: 'KJY', skuCode: 'YOG', cartons: 1300 },
+        { warehouseCode: 'SBY', skuCode: 'YOG', cartons: 10 },
+      ],
+    }))
+    expect(a[0]).toMatchObject({
+      title: 'Pindahkan 130 karton Yoghurt Stroberi 200 ml (batch B-0412) dari Kejayan ke Surabaya (± 62 km)',
+      reason: 'Sisa umur 18 hari; di Kejayan baru habis dalam 60 hari.',
+    })
+  })
+
   test('tidak ada saran mutasi bila dampak ≤ 0', () => {
     const a = buildAdvice(fixtureMutasi({ distanceKm: () => 5_000 }))
     expect(a.some((x) => x.kind === 'mutasi')).toBe(false)

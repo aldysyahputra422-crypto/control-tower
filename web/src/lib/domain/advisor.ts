@@ -67,7 +67,12 @@ function mutasi(input: AdvisorInput, name: (code: string) => string): Advice[] {
     if (!s) continue
     const sisaHari = dayNum(b.expiry) - dayNum(input.today)
     const demandX = demand.get(key(b.warehouseCode, b.skuCode)) ?? 0
-    const surplus = Math.floor(b.qtyCartons - demandX * sisaHari)
+    // FEFO: stok yang harus habis lebih dulu di X (batch lebih awal kedaluwarsa + batch ini).
+    const cumAhead = input.batches
+      .filter((o) => o.warehouseCode === b.warehouseCode && o.skuCode === b.skuCode && !o.damaged
+        && (o.expiry < b.expiry || (o.expiry === b.expiry && o.id <= b.id)))
+      .reduce((a, o) => a + o.qtyCartons, 0)
+    const surplus = Math.floor(Math.min(b.qtyCartons, cumAhead - demandX * sisaHari))
     if (surplus <= 0) continue
 
     let best: { qty: number; impact: number; y: string; km: number } | null = null
@@ -86,8 +91,7 @@ function mutasi(input: AdvisorInput, name: (code: string) => string): Advice[] {
     }
     if (!best) continue
 
-    const stokX = stock.get(key(b.warehouseCode, b.skuCode)) ?? b.qtyCartons
-    const habis = demandX > 0 ? `${Math.floor(stokX / demandX)} hari` : 'waktu yang tidak terbatas (tanpa permintaan)'
+    const habis = demandX > 0 ? `${Math.floor(cumAhead / demandX)} hari` : 'waktu yang tidak terbatas (tanpa permintaan)'
     out.push({
       kind: 'mutasi',
       warehouseCode: b.warehouseCode,
