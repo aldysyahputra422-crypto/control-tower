@@ -1,0 +1,183 @@
+import {
+  ACCURACY_THRESHOLD, COVER_DAYS_TARGET, DEMURRAGE_COST_PER_NIGHT, LATE_ROUTE_THRESHOLD,
+  MAX_TRUCKS_PER_DAY, QUOTA_BUSY_THRESHOLD, TRANSPORT_COST_PER_CARTON_KM, TRUCK_COST_PER_HOUR,
+} from './constants'
+import { formatTanggal } from './dates'
+import { fefoStatus } from './fefo'
+import { slowestRoutes, stockAccuracy } from './kpi'
+
+export type AdviceKind = 'mutasi' | 'rute' | 'suhu' | 'kuota' | 'akurasi'
+
+export type Advice = {
+  kind: AdviceKind
+  title: string
+  reason: string
+  impactRp: number
+  warehouseCode: string
+}
+
+/** Semua angka sudah diagregasi oleh lapisan kueri (Task 11); tanpa tipe DB. */
+export type AdvisorInput = {
+  today: string // 'YYYY-MM-DD'
+  warehouses: { code: string; name: string }[]
+  skus: { code: string; name: string; unitCostRp: number }[]
+  batches: {
+    id: string; skuCode: string; warehouseCode: string; qtyCartons: number; expiry: string; damaged: boolean
+  }[]
+  /** Rata-rata permintaan harian (karton) per gudang × SKU. */
+  avgDailyDemand: { warehouseCode: string; skuCode: string; cartons: number }[]
+  /** Stok saat ini per gudang × SKU. */
+  stock: { warehouseCode: string; skuCode: string; cartons: number }[]
+  distanceKm: (a: string, b: string) => number
+  /** Ringkasan rute 30 hari; warehouseCode = gudang asal rute. */
+  routes: {
+    routeId: string; label: string; avgHours: number; targetHours: number; trips30d: number; warehouseCode: string
+  }[]
+  zones: {
+    warehouseCode: string; zone: 'chilled' | 'frozen'; status: 'normal' | 'menyimpang'; batchValueRp: number
+  }[]
+  /** Slot terpakai per gudang × tanggal untuk 7 hari ke depan. */
+  occupancyNext7: { warehouseCode: string; date: string; used: number }[]
+  cycleCounts: { warehouseCode: string; skuCode: string; systemQty: number; physicalQty: number }[]
+}
+
+const MAX_CARDS = 5
+const KIND_ORDER: Record<AdviceKind, number> = { mutasi: 0, suhu: 1, kuota: 2, rute: 3, akurasi: 4 }
+const DAY_MS = 86_400_000
+
+const dayNum = (d: string) => {
+  const [y, m, day] = d.split('-').map(Number)
+  return Date.UTC(y, m - 1, day) / DAY_MS
+}
+const pctId = (x: number) => (Math.round(x * 10) / 10).toString().replace('.', ',')
+const numId = (x: number) => (Math.round(x * 10) / 10).toString().replace('.', ',')
+
+function mutasi(input: AdvisorInput, name: (code: string) => string): Advice[] {
+  const key = (w: string, s: string) => `${w}|${s}`
+  const demand = new Map(input.avgDailyDemand.map((d) => [key(d.warehouseCode, d.skuCode), d.cartons]))
+  const stock = new Map<string, number>()
+  for (const s of input.stock) stock.set(key(s.warehouseCode, s.skuCode), (stock.get(key(s.warehouseCode, s.skuCode)) ?? 0) + s.cartons)
+  const sku = new Map(input.skus.map((s) => [s.code, s]))
+  const out: Advice[] = []
+
+  for (const b of input.batches) {
+    const status = fefoStatus(b.expiry, input.today, b.damaged)
+    if (status !== 'kuning' && status !== 'merah') continue
+    const s = sku.get(b.skuCode)
+    if (!s) continue
+    const sisaHari = dayNum(b.expiry) - dayNum(input.today)
+    const demandX = demand.get(key(b.warehouseCode, b.skuCode)) ?? 0
+    const surplus = Math.floor(b.qtyCartons - demandX * sisaHari)
+    if (surplus <= 0) continue
+
+    let best: { qty: number; impact: number; y: string; km: number } | null = null
+    for (const w of input.warehouses) {
+      if (w.code === b.warehouseCode) continue
+      const demandY = demand.get(key(w.code, b.skuCode)) ?? 0
+      if (demandY <= 0) continue
+      const stokY = stock.get(key(w.code, b.skuCode)) ?? 0
+      if (stokY / demandY >= COVER_DAYS_TARGET) continue
+      const defisit = Math.ceil(COVER_DAYS_TARGET * demandY - stokY)
+      const qty = Math.min(surplus, defisit, Math.floor(demandY * sisaHari))
+      if (qty <= 0) continue
+      const km = input.distanceKm(b.warehouseCode, w.code)
+      const impact = qty * s.unitCostRp - qty * km * TRANSPORT_COST_PER_CARTON_KM
+      if (impact > 0 && (best === null || impact > best.impact)) best = { qty, impact, y: w.code, km }
+    }
+    if (!best) continue
+
+    const stokX = stock.get(key(b.warehouseCode, b.skuCode)) ?? b.qtyCartons
+    const habis = demandX > 0 ? `${Math.floor(stokX / demandX)} hari` : 'waktu yang tidak terbatas (tanpa permintaan)'
+    out.push({
+      kind: 'mutasi',
+      warehouseCode: b.warehouseCode,
+      title: `Pindahkan ${best.qty} karton ${s.name} (batch ${b.id}) dari ${name(b.warehouseCode)} ke ${name(best.y)} (± ${best.km} km)`,
+      reason: `Sisa umur ${sisaHari} hari; di ${name(b.warehouseCode)} baru habis dalam ${habis}.`,
+      impactRp: Math.round(best.impact),
+    })
+  }
+  return out
+}
+
+function rute(input: AdvisorInput): Advice[] {
+  const meta = new Map(input.routes.map((r) => [r.routeId, r]))
+  return slowestRoutes(input.routes, input.routes.length)
+    .filter((r) => r.delayPct > LATE_ROUTE_THRESHOLD)
+    .map((r) => {
+      const m = meta.get(r.routeId)!
+      return {
+        kind: 'rute' as const,
+        warehouseCode: m.warehouseCode,
+        title: `Rute ${m.label} rata-rata ${Math.round(r.delayPct * 100)}% lebih lambat dari target`,
+        reason: `Rata-rata ${numId(m.avgHours)} jam vs target ${numId(m.targetHours)} jam, ${m.trips30d} perjalanan dalam 30 hari.`,
+        impactRp: Math.round((m.avgHours - m.targetHours) * m.trips30d * TRUCK_COST_PER_HOUR),
+      }
+    })
+}
+
+function suhu(input: AdvisorInput, name: (code: string) => string): Advice[] {
+  return input.zones
+    .filter((z) => z.status === 'menyimpang')
+    .map((z) => ({
+      kind: 'suhu' as const,
+      warehouseCode: z.warehouseCode,
+      title: `Cek cold room ${z.zone} di Gudang ${name(z.warehouseCode)}`,
+      reason: 'Suhu di luar rentang lebih dari 30 menit dalam 24 jam terakhir.',
+      impactRp: Math.round(z.batchValueRp),
+    }))
+}
+
+function kuota(input: AdvisorInput, name: (code: string) => string): Advice[] {
+  const out: Advice[] = []
+  for (const w of input.warehouses) {
+    const rows = input.occupancyNext7.filter((o) => o.warehouseCode === w.code)
+    if (rows.length === 0) continue
+    const used = rows.reduce((a, r) => a + r.used, 0)
+    if (used / (rows.length * MAX_TRUCKS_PER_DAY) < QUOTA_BUSY_THRESHOLD) continue
+    const full = rows.filter((r) => r.used >= MAX_TRUCKS_PER_DAY).length
+    const loosest = rows.reduce((a, r) => (r.date < a.date && r.used <= a.used) || r.used < a.used ? r : a)
+    out.push({
+      kind: 'kuota',
+      warehouseCode: w.code,
+      title: `Geser jadwal kirim pabrik ke Gudang ${name(w.code)} ke ${formatTanggal(loosest.date)}`,
+      reason: `${full} dari ${rows.length} hari ke depan sudah penuh ${MAX_TRUCKS_PER_DAY}/${MAX_TRUCKS_PER_DAY}.`,
+      impactRp: full * DEMURRAGE_COST_PER_NIGHT,
+    })
+  }
+  return out
+}
+
+function akurasi(input: AdvisorInput, name: (code: string) => string): Advice[] {
+  const cost = new Map(input.skus.map((s) => [s.code, s.unitCostRp]))
+  const out: Advice[] = []
+  for (const w of input.warehouses) {
+    const rows = input.cycleCounts.filter((c) => c.warehouseCode === w.code)
+    if (rows.length === 0) continue
+    const acc = stockAccuracy(rows)
+    if (acc >= ACCURACY_THRESHOLD) continue
+    const impact = rows.reduce((a, c) => a + Math.abs(c.systemQty - c.physicalQty) * (cost.get(c.skuCode) ?? 0), 0)
+    out.push({
+      kind: 'akurasi',
+      warehouseCode: w.code,
+      title: `Jadwalkan cycle count ulang di Gudang ${name(w.code)}`,
+      reason: `Akurasi stok ${pctId(acc * 100)}% (di bawah ${Math.round(ACCURACY_THRESHOLD * 100)}%).`,
+      impactRp: Math.round(impact),
+    })
+  }
+  return out
+}
+
+/** Saran tindakan berbasis aturan, urut dampak Rupiah menurun, maks. 5 kartu. */
+export function buildAdvice(input: AdvisorInput): Advice[] {
+  const names = new Map(input.warehouses.map((w) => [w.code, w.name]))
+  const name = (code: string) => names.get(code) ?? code
+  return [
+    ...mutasi(input, name), ...suhu(input, name), ...kuota(input, name), ...rute(input), ...akurasi(input, name),
+  ]
+    .sort((a, b) =>
+      b.impactRp - a.impactRp
+      || KIND_ORDER[a.kind] - KIND_ORDER[b.kind]
+      || (a.title < b.title ? -1 : a.title > b.title ? 1 : 0))
+    .slice(0, MAX_CARDS)
+}
+

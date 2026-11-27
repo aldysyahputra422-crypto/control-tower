@@ -1,0 +1,218 @@
+import { describe, expect, test } from 'vitest'
+import { buildAdvice, type AdvisorInput } from '@/lib/domain/advisor'
+import { addDays, formatTanggal } from '@/lib/domain/dates'
+
+const TODAY = '2026-12-01'
+const KM: Record<string, number> = {
+  'KJY|SDA': 45, 'KJY|MJK': 65, 'KJY|SBY': 62, 'SDA|MJK': 40, 'SDA|SBY': 25, 'MJK|SBY': 50,
+}
+const km = (a: string, b: string) => (a === b ? 0 : (KM[`${a}|${b}`] ?? KM[`${b}|${a}`]))
+
+const WAREHOUSES = [
+  { code: 'KJY', name: 'Kejayan' }, { code: 'SDA', name: 'Sidoarjo' },
+  { code: 'MJK', name: 'Mojokerto' }, { code: 'SBY', name: 'Surabaya' },
+]
+
+function empty(overrides: Partial<AdvisorInput> = {}): AdvisorInput {
+  return {
+    today: TODAY, warehouses: WAREHOUSES,
+    skus: [{ code: 'YOG', name: 'Yoghurt Stroberi 200 ml', unitCostRp: 150_000 }],
+    batches: [], avgDailyDemand: [], stock: [], distanceKm: km,
+    routes: [], zones: [], occupancyNext7: [], cycleCounts: [],
+    ...overrides,
+  }
+}
+
+// 300 karton, sisa 18 hari, demand KJY 5/hari, SBY stok 10 demand 20/hari, unit 150.000, 62 km
+function fixtureMutasi(overrides: Partial<AdvisorInput> = {}): AdvisorInput {
+  return empty({
+    batches: [{ id: 'B-0412', skuCode: 'YOG', warehouseCode: 'KJY', qtyCartons: 300, expiry: addDays(TODAY, 18), damaged: false }],
+    avgDailyDemand: [
+      { warehouseCode: 'KJY', skuCode: 'YOG', cartons: 5 },
+      { warehouseCode: 'SBY', skuCode: 'YOG', cartons: 20 },
+    ],
+    stock: [
+      { warehouseCode: 'KJY', skuCode: 'YOG', cartons: 300 },
+      { warehouseCode: 'SBY', skuCode: 'YOG', cartons: 10 },
+    ],
+    ...overrides,
+  })
+}
+
+describe('advisor: mutasi', () => {
+  test('mutasi KJY→SBY dengan angka persis', () => {
+    const a = buildAdvice(fixtureMutasi())
+    expect(a[0]).toMatchObject({
+      kind: 'mutasi', warehouseCode: 'KJY',
+      title: 'Pindahkan 130 karton Yoghurt Stroberi 200 ml (batch B-0412) dari Kejayan ke Surabaya (± 62 km)',
+      reason: 'Sisa umur 18 hari; di Kejayan baru habis dalam 60 hari.',
+      impactRp: 130 * 150_000 - 130 * 62 * 120,
+    })
+  })
+
+  test('tidak ada saran mutasi bila dampak ≤ 0', () => {
+    const a = buildAdvice(fixtureMutasi({ distanceKm: () => 5_000 }))
+    expect(a.some((x) => x.kind === 'mutasi')).toBe(false)
+  })
+
+  test('batch hijau, rusak, atau hitam bukan kandidat', () => {
+    const base = fixtureMutasi().batches[0]
+    for (const b of [
+      { ...base, expiry: addDays(TODAY, 200) }, // hijau
+      { ...base, damaged: true },
+      { ...base, expiry: addDays(TODAY, -1) }, // hitam
+    ]) {
+      expect(buildAdvice(fixtureMutasi({ batches: [b] }))).toEqual([])
+    }
+  })
+
+  test('satu kartu per batch: pilih Y dengan dampak terbesar', () => {
+    const a = buildAdvice(fixtureMutasi({
+      avgDailyDemand: [
+        { warehouseCode: 'KJY', skuCode: 'YOG', cartons: 5 },
+        { warehouseCode: 'SBY', skuCode: 'YOG', cartons: 20 },
+        { warehouseCode: 'SDA', skuCode: 'YOG', cartons: 20 },
+      ],
+      stock: [
+        { warehouseCode: 'KJY', skuCode: 'YOG', cartons: 300 },
+        { warehouseCode: 'SBY', skuCode: 'YOG', cartons: 10 },
+        { warehouseCode: 'SDA', skuCode: 'YOG', cartons: 10 },
+      ],
+    }))
+    const m = a.filter((x) => x.kind === 'mutasi')
+    expect(m).toHaveLength(1)
+    expect(m[0].title).toContain('ke Sidoarjo (± 45 km)') // 45 km < 62 km
+  })
+
+  test('Y dengan cover ≥ 7 hari tidak dipilih', () => {
+    const a = buildAdvice(fixtureMutasi({
+      stock: [
+        { warehouseCode: 'KJY', skuCode: 'YOG', cartons: 300 },
+        { warehouseCode: 'SBY', skuCode: 'YOG', cartons: 140 },
+      ],
+    }))
+    expect(a).toEqual([])
+  })
+})
+
+describe('advisor: urutan dan batas', () => {
+  test('urut menurut impactRp dan maks. 5', () => {
+    const skus = Array.from({ length: 7 }, (_, i) => ({ code: `S${i}`, name: `SKU ${i}`, unitCostRp: 100_000 }))
+    const input = empty({
+      skus,
+      batches: skus.map((s, i) => ({
+        id: `B-${i}`, skuCode: s.code, warehouseCode: 'KJY', qtyCartons: 40 + i * 10,
+        expiry: addDays(TODAY, 18), damaged: false,
+      })),
+      avgDailyDemand: skus.flatMap((s) => [
+        { warehouseCode: 'KJY', skuCode: s.code, cartons: 1 },
+        { warehouseCode: 'SBY', skuCode: s.code, cartons: 20 },
+      ]),
+      stock: skus.map((s) => ({ warehouseCode: 'SBY', skuCode: s.code, cartons: 0 })),
+    })
+    const a = buildAdvice(input)
+    expect(a).toHaveLength(5)
+    expect(a.every((x) => x.kind === 'mutasi')).toBe(true)
+    const impacts = a.map((x) => x.impactRp)
+    expect(impacts).toEqual([...impacts].sort((x, y) => y - x))
+    expect(new Set(impacts).size).toBe(5)
+    // dampak terbesar = batch dengan qty terbesar (S6: surplus 100−18=82 → ...)
+    expect(a[0].title).toContain('batch B-6')
+  })
+
+  test('seri dampak: urut jenis (mutasi, suhu, kuota, rute, akurasi) lalu judul', () => {
+    const a = buildAdvice(empty({
+      zones: [
+        { warehouseCode: 'SDA', zone: 'frozen', status: 'menyimpang', batchValueRp: 1_000_000 },
+        { warehouseCode: 'KJY', zone: 'frozen', status: 'menyimpang', batchValueRp: 1_000_000 },
+      ],
+      routes: [{ routeId: 'r1', label: 'A → B', avgHours: 13, targetHours: 10, trips30d: 10, warehouseCode: 'KJY' }],
+    }))
+    // rute: 3 jam × 10 × 85.000 = 2.550.000 ; suhu 1.000.000 ×2
+    expect(a.map((x) => x.kind)).toEqual(['rute', 'suhu', 'suhu'])
+    expect(a[1].title < a[2].title).toBe(true)
+    const tie = buildAdvice(empty({
+      zones: [{ warehouseCode: 'KJY', zone: 'frozen', status: 'menyimpang', batchValueRp: 2_550_000 }],
+      routes: [{ routeId: 'r1', label: 'A → B', avgHours: 13, targetHours: 10, trips30d: 10, warehouseCode: 'KJY' }],
+    }))
+    expect(tie.map((x) => x.kind)).toEqual(['suhu', 'rute'])
+  })
+})
+
+describe('advisor: rute', () => {
+  test('rute > 20% lebih lambat', () => {
+    const a = buildAdvice(empty({
+      routes: [
+        { routeId: 'r1', label: 'Kejayan → Surabaya', avgHours: 6, targetHours: 4, trips30d: 20, warehouseCode: 'KJY' },
+        { routeId: 'r2', label: 'Kejayan → Sidoarjo', avgHours: 4.2, targetHours: 4, trips30d: 30, warehouseCode: 'KJY' }, // 5%
+      ],
+    }))
+    expect(a).toHaveLength(1)
+    expect(a[0]).toMatchObject({
+      kind: 'rute', warehouseCode: 'KJY',
+      title: 'Rute Kejayan → Surabaya rata-rata 50% lebih lambat dari target',
+      reason: 'Rata-rata 6 jam vs target 4 jam, 20 perjalanan dalam 30 hari.',
+      impactRp: Math.round(2 * 20 * 85_000),
+    })
+  })
+})
+
+describe('advisor: suhu', () => {
+  test('zona menyimpang dengan nilai batch', () => {
+    const a = buildAdvice(empty({
+      zones: [
+        { warehouseCode: 'MJK', zone: 'chilled', status: 'menyimpang', batchValueRp: 42_500_000 },
+        { warehouseCode: 'MJK', zone: 'frozen', status: 'normal', batchValueRp: 99_000_000 },
+      ],
+    }))
+    expect(a).toEqual([{
+      kind: 'suhu', warehouseCode: 'MJK',
+      title: 'Cek cold room chilled di Gudang Mojokerto',
+      reason: 'Suhu di luar rentang lebih dari 30 menit dalam 24 jam terakhir.',
+      impactRp: 42_500_000,
+    }])
+  })
+})
+
+describe('advisor: kuota', () => {
+  test('okupansi ≥ 80% menyarankan hari terlonggar', () => {
+    // 7 hari: used 2,2,2,2,2,1,1 → 12/14 = 85,7%, penuh 5 hari
+    const used = [2, 2, 2, 2, 2, 1, 1]
+    // hari terlonggar: yang paling sedikit terpakai, paling awal → hari ke-6 (indeks 5)
+    const a = buildAdvice(empty({
+      occupancyNext7: used.map((u, i) => ({ warehouseCode: 'SBY', date: addDays(TODAY, i + 1), used: u })),
+    }))
+    expect(a).toHaveLength(1)
+    expect(a[0]).toMatchObject({
+      kind: 'kuota', warehouseCode: 'SBY',
+      title: `Geser jadwal kirim pabrik ke Gudang Surabaya ke ${formatTanggal(addDays(TODAY, 6))}`,
+      reason: '5 dari 7 hari ke depan sudah penuh 2/2.',
+      impactRp: 5 * 750_000,
+    })
+  })
+
+  test('okupansi < 80% tidak memunculkan saran', () => {
+    const used = [2, 2, 2, 1, 1, 1, 1] // 10/14 = 71%
+    expect(buildAdvice(empty({
+      occupancyNext7: used.map((u, i) => ({ warehouseCode: 'SBY', date: addDays(TODAY, i + 1), used: u })),
+    }))).toEqual([])
+  })
+})
+
+describe('advisor: akurasi', () => {
+  test('akurasi SDA < 98% memunculkan saran cycle count', () => {
+    const a = buildAdvice(empty({
+      cycleCounts: [
+        { warehouseCode: 'SDA', skuCode: 'YOG', systemQty: 100, physicalQty: 95 },
+        { warehouseCode: 'SDA', skuCode: 'YOG', systemQty: 100, physicalQty: 100 },
+        { warehouseCode: 'KJY', skuCode: 'YOG', systemQty: 100, physicalQty: 100 },
+      ],
+    }))
+    expect(a).toEqual([{
+      kind: 'akurasi', warehouseCode: 'SDA',
+      title: 'Jadwalkan cycle count ulang di Gudang Sidoarjo',
+      reason: 'Akurasi stok 97,5% (di bawah 98%).',
+      impactRp: 5 * 150_000,
+    }])
+  })
+})
