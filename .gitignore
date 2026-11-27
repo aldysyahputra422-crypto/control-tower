@@ -9,3 +9,4 @@ __pycache__/
 .superpowers/
 *.nosync
 .venv
+.DS_Store
