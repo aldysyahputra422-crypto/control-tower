@@ -1,0 +1,9 @@
+node_modules/
+.next/
+.env*
+!.env.example
+pipeline/data/raw/
+.venv/
+web/.data/
+__pycache__/
+.superpowers/
