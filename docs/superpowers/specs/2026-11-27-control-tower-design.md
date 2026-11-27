@@ -181,7 +181,7 @@ Silakan daftar ulang di {link portal}. Terima kasih, Pak.
 - Di mode lokal (OpenWA aktif), semua booking berada di satu data bersama, seperti sistem sungguhan.
 - Nomor WA disamarkan di semua tampilan (`0812****6789`).
 - Foto: hanya gambar (JPEG/PNG/HEIC), maks. 5 MB, dikompresi di browser sebelum diunggah.
-- **Foto diubah menjadi visual bergaya vektor di HP sopir sebelum diunggah** (keputusan pemilik, 27 Nov 2026): foto plat bisa ikut menangkap wajah sopir, jadi foto asli tidak pernah dikirim ke server. Browser mengubahnya menjadi gambar dua-tiga warna (posterisasi bertinta gelap + aksen, gaya ilustrasi vektor) yang tetap membuat plat nomor terbaca, tapi wajah tidak bisa dikenali. Hanya versi bergaya itu yang disimpan dan ditampilkan. Baris data contoh memakai ilustrasi vektor truk dengan plat nomornya.
+- **Foto diubah menjadi visual bergaya vektor di HP sopir sebelum diunggah** (keputusan pemilik, 27 Nov 2026): foto plat bisa ikut menangkap wajah sopir, jadi foto asli tidak pernah dikirim ke server. Browser mengubahnya menjadi gambar dua-tiga warna (posterisasi bertinta gelap + aksen, gaya ilustrasi vektor) yang tetap membuat plat nomor terbaca, sementara detail wajah sangat dikurangi (resolusi rendah + 3 nada). Ini mengurangi risiko, bukan anonimisasi sempurna — keterbatasan ini disebut terbuka di Studi Kasus. Hanya versi bergaya itu yang disimpan dan ditampilkan. Baris data contoh memakai ilustrasi vektor truk dengan plat nomornya.
 - Versi online **di-reset otomatis setiap hari** ke data seed (menghapus booking dan foto unggahan pengunjung).
 - Teks kecil di portal: data dipakai hanya untuk demo dan dihapus harian.
 
