@@ -64,6 +64,12 @@ const blobStore: PhotoStore = {
 
 /** Backend dipilih per panggilan: PHOTO_STORE=blobs → Netlify Blobs, selain itu filesystem. */
 export const photoStore: PhotoStore = {
-  put: (k, d, c) => (process.env.PHOTO_STORE === 'blobs' ? blobStore : fsStore).put(k, d, c),
-  get: (k) => (process.env.PHOTO_STORE === 'blobs' ? blobStore : fsStore).get(k),
+  async put(k, d, c) {
+    assertSafeKey(k)
+    return (process.env.PHOTO_STORE === 'blobs' ? blobStore : fsStore).put(k, d, c)
+  },
+  async get(k) {
+    assertSafeKey(k)
+    return (process.env.PHOTO_STORE === 'blobs' ? blobStore : fsStore).get(k)
+  },
 }

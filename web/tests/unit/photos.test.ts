@@ -43,4 +43,10 @@ describe('photoStore (filesystem)', () => {
     await expect(photoStore.put(key, new Uint8Array([1]), 'image/png')).rejects.toThrow()
     await expect(photoStore.get(key)).rejects.toThrow()
   })
+
+  test.each(['../x', 'a/b', '/etc/passwd', ''])('PHOTO_STORE=blobs: key tidak aman %j ditolak sebelum backend dipanggil', async (key) => {
+    process.env.PHOTO_STORE = 'blobs'
+    await expect(photoStore.put(key, new Uint8Array([1]), 'image/png')).rejects.toThrow(/tidak valid/)
+    await expect(photoStore.get(key)).rejects.toThrow(/tidak valid/)
+  })
 })
