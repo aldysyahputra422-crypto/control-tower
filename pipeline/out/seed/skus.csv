@@ -1,0 +1,21 @@
+code,name,zone,shelf_life_days,unit_cost_rp,pack
+UHT-COK-250,Susu UHT Cokelat 250 ml,chilled,180,96000,24 pcs/karton
+UHT-VAN-250,Susu UHT Vanila 250 ml,chilled,180,96000,24 pcs/karton
+UHT-FUL-1L,Susu UHT Full Cream 1 L,chilled,180,168000,12 pcs/karton
+UHT-LOW-1L,Susu UHT Rendah Lemak 1 L,chilled,180,172000,12 pcs/karton
+ESL-FUL-946,Susu ESL Full Cream 946 ml,chilled,60,210000,12 pcs/karton
+ESL-STR-300,Susu ESL Stroberi 300 ml,chilled,60,132000,24 pcs/karton
+YOG-PLN-200,Yoghurt Plain 200 ml,chilled,45,118000,24 cup/karton
+YOG-STR-200,Yoghurt Stroberi 200 ml,chilled,45,124000,24 cup/karton
+YOG-DRK-250,Yoghurt Minum Mangga 250 ml,chilled,45,130000,24 btl/karton
+KEJ-CHD-165,Keju Cheddar Slice 165 g,chilled,120,285000,24 pak/karton
+KEJ-MOZ-200,Keju Mozzarella Parut 200 g,chilled,90,312000,20 pak/karton
+KEJ-KRM-140,Keju Krim Oles 140 g,chilled,90,264000,24 pak/karton
+MTG-TWR-200,Mentega Tawar 200 g,chilled,150,340000,40 pak/karton
+MTG-GRM-200,Mentega Asin 200 g,chilled,150,335000,40 pak/karton
+ESK-VAN-1L,Es Krim Vanila 1 L,frozen,365,420000,8 tub/karton
+ESK-COK-1L,Es Krim Cokelat 1 L,frozen,365,428000,8 tub/karton
+ESK-STK-80,Es Krim Stik Cokelat 80 ml,frozen,270,175000,36 pcs/karton
+FRZ-NUG-500,Nugget Ayam Beku 500 g,frozen,270,480000,12 pak/karton
+FRZ-SOS-500,Sosis Sapi Beku 500 g,frozen,240,455000,12 pak/karton
+FRZ-KNT-750,Kentang Goreng Beku 750 g,frozen,365,390000,10 pak/karton

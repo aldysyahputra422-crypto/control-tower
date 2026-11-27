@@ -1,0 +1,295 @@
+import math
+import re
+from datetime import date, time, timedelta
+from pathlib import Path
+
+import pandas as pd
+import pytest
+
+from conftest import ANCHOR, excursion_runs, fefo_share, fefo_status, recent_excursions
+from pipeline.network import SKUS, WAREHOUSES
+from pipeline.simulate import build
+
+RAW = Path(__file__).parents[1] / "data/raw/DataCoSupplyChainDataset.csv"
+TABLES = [
+    "warehouses", "factories", "distances", "routes", "skus", "batches", "demand_daily",
+    "temperature_readings", "cycle_counts", "receipts", "shipments", "bookings", "rejections", "meta",
+]
+D = lambda n: (ANCHOR + timedelta(days=n)).isoformat()  # noqa: E731
+
+
+# --- dari brief ---------------------------------------------------------------
+
+def test_deterministic():
+    a = build(date(2026, 11, 27), seed=42, dataco_path=None)
+    b = build(date(2026, 11, 27), seed=42, dataco_path=None)
+    assert a["batches"].equals(b["batches"])
+    for name in TABLES:
+        assert a[name].equals(b[name]), name
+
+
+def test_fefo_distribution(tables):
+    share = fefo_share(tables["batches"], anchor=date(2026, 11, 27))
+    assert abs(share["hijau"] - .55) <= .05 and abs(share["hitam"] - .05) <= .05
+    assert abs(share["kuning"] - .25) <= .05 and abs(share["merah"] - .15) <= .05
+
+
+def test_demo_scenario(tables):
+    occ = tables["bookings"].query("date == '2026-11-27'").groupby("warehouse_code").size()
+    assert occ.get("KJY") == 2 and occ.get("SDA") == 1 and occ.get("MJK", 0) == 0 and occ.get("SBY") == 1
+    demo = tables["shipments"].query("demo")
+    assert len(demo) == 3 and demo.sj_code.is_unique
+
+
+def test_slots_never_exceed_two(tables):
+    assert tables["bookings"].groupby(["warehouse_code", "date"]).size().max() <= 2
+
+
+def test_one_recent_frozen_excursion(tables):
+    assert recent_excursions(tables["temperature_readings"], anchor=date(2026, 11, 27)) == [("MJK", "frozen")]
+
+
+# --- tambahan implementer -----------------------------------------------------
+
+def test_all_tables_present_and_seed_differs(tables):
+    assert set(TABLES) <= set(tables)
+    other = build(ANCHOR, seed=7, dataco_path=None)
+    assert not other["batches"].equals(tables["batches"])
+
+
+def test_meta(tables):
+    m = tables["meta"].iloc[0]
+    assert m.anchor_date == "2026-11-27" and m.seed == 42 and not m.dataco_used
+
+
+def test_fefo_every_colour_per_warehouse(tables):
+    b = tables["batches"]
+    assert b.id.is_unique and b.id.str.fullmatch(r"B-\d{4}").all()
+    assert b.id.iloc[0] == "B-0001"
+    for wh, g in b.groupby("warehouse_code"):
+        share = fefo_share(g, ANCHOR)
+        assert all(v > 0 for v in share.values()), (wh, share)
+    skus = {s.code: s for s in SKUS}
+    for r in b.itertuples():
+        assert r.received_date <= ANCHOR.isoformat()
+        exp = date.fromisoformat(r.expiry_date)
+        assert (exp - date.fromisoformat(r.received_date)).days == skus[r.sku_code].shelf_life_days
+        assert r.qty_cartons > 0
+
+
+def avg_demand(tables) -> dict[tuple[str, str], float]:
+    d = tables["demand_daily"]
+    return d.groupby(["warehouse_code", "sku_code"]).cartons.mean().to_dict()
+
+
+def test_demand_covers_period_with_seasonality(tables):
+    d = tables["demand_daily"]
+    assert d.date.min() == D(-29) and d.date.max() == D(0)
+    assert len(d) == 30 * 4 * len(SKUS)
+    assert (d.cartons >= 0).all()
+
+
+def test_advisor_mutation_case(tables):
+    """KJY punya batch kuning/merah yoghurt yang tak habis sebelum kedaluwarsa; SBY < 7 hari permintaan."""
+    b, avg = tables["batches"], avg_demand(tables)
+    found = []
+    for r in b[b.sku_code.str.startswith("YOG") & (b.warehouse_code == "KJY")].itertuples():
+        status = fefo_status(r.expiry_date, ANCHOR, r.damaged)
+        left = (date.fromisoformat(r.expiry_date) - ANCHOR).days
+        if status in ("kuning", "merah") and r.qty_cartons - avg["KJY", r.sku_code] * left > 0:
+            sby_stock = b[(b.warehouse_code == "SBY") & (b.sku_code == r.sku_code)].qty_cartons.sum()
+            if sby_stock < 7 * avg["SBY", r.sku_code]:
+                found.append(r.id)
+    assert found
+
+
+def test_no_other_stock_shortages(tables):
+    """Hanya SBY×yoghurt yang ditanam kekurangan; pasangan lain punya stok layak jual >= 7 hari."""
+    b, avg = tables["batches"], avg_demand(tables)
+    sellable = b[[fefo_status(e, ANCHOR, d) != "hitam" for e, d in zip(b.expiry_date, b.damaged)]]
+    stock = sellable.groupby(["warehouse_code", "sku_code"]).qty_cartons.sum()
+    short = sorted(k for k, v in avg.items() if stock.get(k, 0) < 7 * v)
+    assert len(short) == 1 and short[0][0] == "SBY" and short[0][1].startswith("YOG")
+
+
+def test_temperature_grid_and_exactly_two_excursions(tables):
+    t = tables["temperature_readings"]
+    assert len(t) == 8 * 30 * 144
+    assert t.ts.str.endswith("+07:00").all()
+    assert t.ts.min() == f"{D(-29)}T00:00:00+07:00" and t.ts.max() == f"{D(0)}T23:50:00+07:00"
+    runs = excursion_runs(t)
+    assert len(runs) == 2
+    mjk = [r for r in runs if r[:2] == ("MJK", "frozen")]
+    assert len(mjk) == 1 and mjk[0][4] >= 5
+    # tampil "menyimpang" sepanjang hari anchor setelah dini hari
+    for hhmm in (time(4, 0), time(12, 0), time(23, 50)):
+        assert recent_excursions(t, ANCHOR, now=hhmm) == [("MJK", "frozen")]
+
+
+def test_cycle_count_accuracy(tables):
+    c = tables["cycle_counts"]
+    assert c.count_date.min() >= D(-29) and c.count_date.max() <= D(0)
+    acc = {}
+    for wh, g in c.groupby("warehouse_code"):
+        acc[wh] = 1 - (g.system_qty - g.physical_qty).abs().sum() / g.system_qty.sum()
+    assert set(acc) == set(WAREHOUSES)
+    assert all(0.970 <= v <= 0.996 for v in acc.values()), acc
+    assert acc["SDA"] < 0.98 and all(v >= 0.98 for k, v in acc.items() if k != "SDA")
+
+
+def test_rejections(tables):
+    r, bk = tables["rejections"], tables["bookings"]
+    assert 25 <= len(r) <= 40
+    assert not r.duplicated(["plate", "date"]).any()
+    assert (r.reason == "kuota_penuh").all() and (r.scope == "shared").all()
+    assert r.date.min() >= D(-29) and r.date.max() < D(0)
+    occ = bk.groupby(["warehouse_code", "date"]).size()
+    for x in r.itertuples():
+        assert occ.get((x.warehouse_code, x.date), 0) == 2  # hanya ditolak saat penuh
+        same_day = bk[(bk.date == x.date)]
+        assert x.plate not in set(same_day.plate)
+    assert r.created_at.str.endswith("+07:00").all()
+    # ditolak setelah kedua slot terisi, dan sebelum hari bongkar dimulai
+    last = bk.groupby(["warehouse_code", "date"]).created_at.max()
+    for x in r.itertuples():
+        assert last[x.warehouse_code, x.date] < x.created_at < x.date + "T07:00:00+07:00"
+
+
+def test_booking_created_at_office_hours(tables):
+    hours = pd.to_datetime(tables["bookings"].created_at).map(lambda t: t.hour)
+    assert hours.between(6, 21).all()
+
+
+def test_shipments(tables):
+    s = tables["shipments"]
+    assert s.sj_code.is_unique
+    assert s.sj_code.str.fullmatch(r"SJ-(PDN|GRS)-\d{5}").all()
+    assert (s.sj_code.str[3:6] == s.factory_code).all()
+    hist = s[s.arrived_at.notna()]
+    assert len(hist) > 100 and hist.planned_date.max() < D(0)
+    assert set(zip(hist.factory_code, hist.warehouse_code)) == {(f, w) for f in ("PDN", "GRS") for w in WAREHOUSES}
+    dep, arr = pd.to_datetime(hist.departed_at), pd.to_datetime(hist.arrived_at)
+    assert (arr > dep).all()
+    hours = (arr - dep).dt.total_seconds() / 3600
+    ratio = hours / hist.target_hours
+    assert ratio.min() >= 0.6 - 0.02 and ratio.max() <= 2.5 + 0.02
+    fut = s[s.planned_date >= D(0)]
+    assert fut.departed_at.isna().all() and fut.arrived_at.isna().all()
+    assert s.planned_date.max() <= D(14)
+    for r in tables["routes"].itertuples():
+        assert math.isclose(r.target_hours, r.distance_km / 40 + 1.5)
+
+
+def test_bookings_reference_shipments(tables):
+    bk, s = tables["bookings"], tables["shipments"].set_index("sj_code")
+    assert bk.sj_code.is_unique and bk.id.is_unique
+    assert not bk.duplicated(["warehouse_code", "date", "slot"]).any()
+    assert set(bk.slot) <= {1, 2} and (bk.scope == "shared").all()
+    for b in bk.itertuples():
+        sh = s.loc[b.sj_code]
+        assert sh.warehouse_code == b.warehouse_code and not sh.demo
+        assert abs((date.fromisoformat(sh.planned_date) - date.fromisoformat(b.date)).days) <= 1
+        dt = date.fromisoformat(b.date)
+        assert b.gate_pass == f"GP-{b.warehouse_code}-{dt:%d%m%y}-{b.slot}"
+        if b.status in ("tiba", "selesai"):
+            assert pd.notna(sh.arrived_at)
+        else:
+            assert pd.isna(sh.arrived_at)
+    # single booking per tanggal selalu di slot 1 (sistem ambil slot kosong terkecil)
+    assert (bk.groupby(["warehouse_code", "date"]).slot.min() == 1).all()
+
+
+def test_booking_statuses_and_horizon(tables):
+    bk = tables["bookings"]
+    assert bk.date.min() >= D(-29) and bk.date.max() == D(14)
+    past, now_fut = bk[bk.date < D(0)], bk[bk.date >= D(0)]
+    assert set(past.status) == {"tiba", "selesai", "tidak_datang"}
+    assert (now_fut.status == "terjadwal").all()
+    assert set(bk.wa_status) <= {"terkirim", "gagal", "pratinjau"} and (bk.wa_status == "gagal").any()
+    assert (bk.created_at < f"{D(0)}T00:00:00+07:00").all()
+    assert (bk.created_at < bk.date + "T08:00:00+07:00").all()
+    # satu truk tidak di dua gudang pada hari yang sama
+    assert not bk.duplicated(["date", "plate"]).any()
+    assert bk.query(f"date == '{D(1)}' and warehouse_code == 'KJY'").shape[0] == 2
+
+
+def test_driver_identity_formats(tables):
+    bk = tables["bookings"]
+    assert bk.phone.str.fullmatch(r"08\d{9,11}").all()
+    assert bk.plate.str.fullmatch(r"(L|W|N|S|P|AG) \d{1,4} [A-Z]{1,3}").all()
+    assert bk.driver_name.str.fullmatch(r"[A-Z][a-z]+( [A-Z][a-z]+)+").all()
+
+
+def test_kjy_quota_near_full_next_week(tables):
+    bk = tables["bookings"]
+    occ = bk.groupby(["warehouse_code", "date"]).size()
+    week = [D(i) for i in range(1, 8)]
+    used = {w: sum(occ.get((w, d), 0) for d in week) / 14 for w in WAREHOUSES}
+    assert used["KJY"] >= 0.8 and all(v < 0.8 for k, v in used.items() if k != "KJY"), used
+    # KJY masih punya hari longgar untuk disebut Advisor dan alternatif "utama"
+    assert any(occ.get(("KJY", d), 0) < 2 for d in (D(2), D(3)))
+
+
+def test_demo_codes_and_spare_future_codes(tables):
+    s, bk = tables["shipments"], tables["bookings"]
+    used = set(bk.sj_code)
+    demo = s[s.demo]
+    assert not (set(demo.sj_code) & used)
+    assert sorted(zip(demo.warehouse_code, demo.planned_date)) == sorted(
+        [("KJY", D(0)), ("SDA", D(0)), ("MJK", D(1))]
+    )
+    free = s[~s.sj_code.isin(used) & ~s.demo]
+    per = free.groupby(["warehouse_code", "planned_date"]).size()
+    for w in WAREHOUSES:
+        for i in range(0, 15):
+            assert per.get((w, D(i)), 0) >= 3, (w, D(i))
+    # MJK anchor+1 masih punya slot untuk kode demo
+    assert bk.query(f"date == '{D(1)}' and warehouse_code == 'MJK'").shape[0] < 2
+
+
+def test_receipts_match_arrivals(tables):
+    rc, s = tables["receipts"], tables["shipments"]
+    arrived = s[s.arrived_at.notna()]
+    assert set(rc.sj_code) == set(arrived.sj_code)
+    rate = (rc.qty_damaged + rc.qty_returned).sum() / rc.qty_received.sum()
+    assert 0.002 < rate < 0.03
+    assert (rc.qty_damaged + rc.qty_returned <= rc.qty_received).all()
+
+
+def test_static_tables(tables):
+    assert list(tables["warehouses"].code) == list(WAREHOUSES)
+    assert len(tables["routes"]) == 8 and tables["routes"].id.is_unique
+    assert len(tables["skus"]) == 20
+    d = tables["distances"]
+    assert len(d) == 28  # 14 pasangan terdefinisi × 2 arah
+    assert (d.km > 0).all()
+
+
+def test_export_and_schema(tmp_path, tables):
+    from pipeline.export import SCHEMA, export
+
+    export(tables, tmp_path)
+    for name in TABLES:
+        df = pd.read_csv(tmp_path / f"{name}.csv")
+        assert list(df.columns) == [c for c, _t, _m in SCHEMA[name]], name
+        assert len(df) == len(tables[name])
+    text = (tmp_path / "SCHEMA.md").read_text()
+    assert all(f"`{name}.csv`" in text for name in TABLES)
+    assert "true" in (tmp_path / "shipments.csv").read_text()
+    total = sum(p.stat().st_size for p in tmp_path.iterdir())
+    assert total < 15 * 1024 * 1024
+
+
+def test_cli(tmp_path):
+    from pipeline.cli import main
+
+    main(["build", "--anchor", "2026-11-27", "--out", str(tmp_path), "--no-dataco"])
+    meta = pd.read_csv(tmp_path / "meta.csv")
+    assert meta.anchor_date[0] == "2026-11-27" and not meta.dataco_used[0]
+
+
+@pytest.mark.skipif(not RAW.exists(), reason="DataCo belum diunduh")
+def test_real_dataco_build():
+    t = build(ANCHOR, seed=42, dataco_path=RAW)
+    assert bool(t["meta"].dataco_used.iloc[0])
+    assert recent_excursions(t["temperature_readings"], ANCHOR) == [("MJK", "frozen")]
