@@ -65,6 +65,7 @@ export function CheckinForm({
   const [errors, setErrors] = useState<Errors>({})
   const [formError, setFormError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  const [sjHint, setSjHint] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [result, setResult] = useState<Result | null>(null)
   const [quotaKey, setQuotaKey] = useState(0)
@@ -95,16 +96,30 @@ export function CheckinForm({
   function pickDemo(c: DemoCode) {
     setV((p) => ({ ...p, warehouseCode: c.warehouseCode, date: c.date, sjCode: c.sjCode }))
     setErrors((e) => ({ ...e, warehouseCode: undefined, date: undefined, sjCode: undefined }))
-    setNotice(null); setFormError(null)
+    setNotice(null); setFormError(null); setSjHint(null)
   }
 
   function pickAlternative(a: Alternative) {
-    setV((p) => ({ ...p, warehouseCode: a.warehouseCode, date: a.date }))
-    setErrors({})
-    setNotice(`Diganti ke Gudang ${a.warehouseName}, ${formatTanggal(a.date)}. Periksa lalu tekan Daftar sekarang.`)
+    setErrors({}); setFormError(null)
     setResult(null)
     setQuotaKey((k) => k + 1)
-    requestAnimationFrame(toTop)
+    if (a.kind === 'utama') {
+      // surat jalan yang sama tetap sah (jendela rencana −1 s.d. +3 hari)
+      setV((p) => ({ ...p, warehouseCode: a.warehouseCode, date: a.date }))
+      setSjHint(null)
+      setNotice(`Jadwal diganti ke ${formatTanggal(a.date)}. Tekan Daftar sekarang.`)
+      requestAnimationFrame(toTop)
+    } else {
+      // gudang lain → surat jalan lama tidak berlaku
+      setV((p) => ({ ...p, warehouseCode: a.warehouseCode, date: a.date, sjCode: '' }))
+      setSjHint('Gudang lain butuh surat jalan baru dari admin logistik.')
+      setNotice(null)
+      requestAnimationFrame(() => {
+        const el = document.getElementById(FIELD_ID.sjCode)
+        el?.focus({ preventScroll: true })
+        el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      })
+    }
   }
 
   function validate(): Errors {
@@ -177,7 +192,7 @@ export function CheckinForm({
 
   function resetForNew() {
     setV((p) => ({ driverName: p.driverName, phone: p.phone, warehouseCode: '', date: today, plate: '', sjCode: '' }))
-    setTruck(null); setDoc(null); setErrors({}); setNotice(null); setFormError(null)
+    setTruck(null); setDoc(null); setErrors({}); setNotice(null); setFormError(null); setSjHint(null)
     setResult(null)
     requestAnimationFrame(toTop)
   }
@@ -266,9 +281,13 @@ export function CheckinForm({
           <section aria-labelledby="sec-dok" className="rounded-card bg-card p-5">
             <CardTitle id="sec-dok">Surat jalan &amp; foto</CardTitle>
             <div className="mt-5 flex flex-col gap-5">
-              <Field name="sjCode" label="Kode booking (No. Surat Jalan)" error={errors.sjCode}>
+              <Field
+                name="sjCode" label="Kode booking (No. Surat Jalan)" error={errors.sjCode}
+                hint={sjHint ? <p id="f-kode-hint" className="mt-1.5 text-[13px] leading-snug text-neutral-600">{sjHint}</p> : null}
+              >
                 <input {...aria('sjCode', errors.sjCode)} className={`${inputCls(errors.sjCode)} tabular-nums tracking-wide`}
                   autoCapitalize="characters" autoCorrect="off" spellCheck={false} placeholder="SJ-PDN-24117"
+                  aria-describedby={sjHint ? 'f-kode-error f-kode-hint' : 'f-kode-error'}
                   value={v.sjCode} onChange={(e) => set('sjCode', upper(e.target.value))} />
               </Field>
               <PhotoInput

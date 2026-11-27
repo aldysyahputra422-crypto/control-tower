@@ -7,6 +7,7 @@ import { normalizePhone } from '@/lib/domain/phone'
 import { addDays, formatTanggal } from '@/lib/domain/dates'
 import {
   BOOKING_HORIZON_DAYS, MAX_TRUCKS_PER_DAY, SESSION_DAILY_ATTEMPT_LIMIT,
+  SJ_WINDOW_AFTER_DAYS, SJ_WINDOW_BEFORE_DAYS,
 } from '@/lib/domain/constants'
 
 export type BookingRow = typeof bookings.$inferSelect
@@ -83,7 +84,9 @@ export async function getOccupancy(
   return { used: used.size, capacity: MAX_TRUCKS_PER_DAY }
 }
 
-async function rejectQuota(tx: Tx, scope: string, input: BookingInput, plate: string, today: string): Promise<BookingResult> {
+async function rejectQuota(
+  tx: Tx, scope: string, input: BookingInput, plate: string, today: string, sjPlannedDate: string,
+): Promise<BookingResult> {
   const { warehouseCode, date } = input
   await tx.insert(rejections).values({
     scope, warehouseCode, date, plate, driverName: input.driverName.trim(), reason: 'kuota_penuh',
@@ -102,6 +105,8 @@ async function rejectQuota(tx: Tx, scope: string, input: BookingInput, plate: st
     occupied: new Set(occ.map((r) => `${r.w}|${r.d}|${r.s}`)),
     distances: (a, b) => km.get(`${a}|${b}`) ?? km.get(`${b}|${a}`) ?? Number.POSITIVE_INFINITY,
     warehouses: whs.map((w) => w.code),
+    // opsi utama harus tetap sah untuk surat jalan yang sama → daftar ulang langsung bisa
+    utamaMaxDate: addDays(sjPlannedDate, SJ_WINDOW_AFTER_DAYS),
   })
   return { result: 'rejected_quota', alternatives }
 }
@@ -149,8 +154,10 @@ export async function createBooking(
     if (sj.warehouseCode !== warehouseCode) {
       return invalid('sj_other_warehouse', `Kode ini untuk Gudang ${await warehouseName(tx, sj.warehouseCode)}.`)
     }
-    if (Math.abs(dayDiff(sj.plannedDate, date)) > 1) {
-      return invalid('sj_date_mismatch', `Tanggal tidak sesuai jadwal kirim (rencana ${formatTanggal(sj.plannedDate)}).`)
+    const shift = dayDiff(date, sj.plannedDate)
+    if (shift < -SJ_WINDOW_BEFORE_DAYS || shift > SJ_WINDOW_AFTER_DAYS) {
+      return invalid('sj_date_mismatch',
+        `Tanggal tidak sesuai jadwal kirim (rencana ${formatTanggal(sj.plannedDate)}, bisa mundur sampai ${SJ_WINDOW_AFTER_DAYS} hari).`)
     }
     const [usedSj] = await tx.select({ id: bookings.id }).from(bookings)
       .where(and(eq(bookings.sjCode, sjCode), inArray(bookings.scope, visibleScopes(scope)))).limit(1)
@@ -186,7 +193,7 @@ export async function createBooking(
         if (dup) return { result: 'accepted', booking: dup, duplicate: true }
       }
     }
-    return rejectQuota(tx, scope, input, plate, today)
+    return rejectQuota(tx, scope, input, plate, today, sj.plannedDate)
   })
 }
 

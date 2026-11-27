@@ -99,6 +99,7 @@ describe('booking service', () => {
     for (const a of utama) {
       expect(a.warehouseCode).toBe('KJY')
       expect(a.date > TOMORROW).toBe(true)
+      expect(a.date <= '2026-11-30').toBe(true) // SJ demo KJY rencana hari ini → maks. +3
     }
     const cad = r.alternatives.find((a) => a.kind === 'cadangan')
     if (cad) {
@@ -235,16 +236,52 @@ describe('booking service', () => {
     expect(r).toEqual({ result: 'invalid', reason: 'sj_not_found', message: 'Kode booking tidak ditemukan.' })
   })
 
-  it('SJ tanggal rencana ±1 hari', async () => {
+  it('SJ jendela rencana −1 s.d. +3 hari', async () => {
     const sj = demoSj('MJK') // rencana 2026-11-28
-    const ok = await createBooking(input({ warehouseCode: 'MJK', date: TODAY, sjCode: sj }), ctx('shared'))
-    expect(ok.result).toBe('accepted')
-    const far = await futureSj('MJK', 0, '2026-11-30')
-    const r = await createBooking(input({ warehouseCode: 'MJK', date: TOMORROW, sjCode: far, plate: 'W 9 Q' }), ctx('shared'))
-    expect(r).toEqual({
+    const minus1 = await createBooking(input({ warehouseCode: 'MJK', date: TODAY, sjCode: sj }), ctx('shared'))
+    expect(minus1.result).toBe('accepted')
+    // +2 dan +3 diterima (penjadwalan ulang karena kuota penuh)
+    const plus2 = await createBooking(input({
+      warehouseCode: 'MJK', date: '2026-11-30', sjCode: await futureSj('MJK', 0, '2026-11-28'), plate: 'W 2 A',
+    }), ctx('shared'))
+    expect(plus2.result).toBe('accepted')
+    const plus3 = await createBooking(input({
+      warehouseCode: 'MJK', date: '2026-12-01', sjCode: await futureSj('MJK', 0, '2026-11-28'), plate: 'W 3 A',
+    }), ctx('shared'))
+    expect(plus3.result).toBe('accepted')
+    // +4 ditolak
+    const plus4 = await createBooking(input({
+      warehouseCode: 'MJK', date: '2026-12-02', sjCode: await futureSj('MJK', 0, '2026-11-28'), plate: 'W 4 A',
+    }), ctx('shared'))
+    expect(plus4).toEqual({
       result: 'invalid', reason: 'sj_date_mismatch',
-      message: 'Tanggal tidak sesuai jadwal kirim (rencana Senin, 30 Nov 2026).',
+      message: 'Tanggal tidak sesuai jadwal kirim (rencana Sabtu, 28 Nov 2026, bisa mundur sampai 3 hari).',
     })
+    // −2 ditolak
+    const far = await futureSj('MJK', 0, '2026-11-30')
+    const minus2 = await createBooking(input({ warehouseCode: 'MJK', date: TOMORROW, sjCode: far, plate: 'W 9 Q' }), ctx('shared'))
+    expect(minus2).toEqual({
+      result: 'invalid', reason: 'sj_date_mismatch',
+      message: 'Tanggal tidak sesuai jadwal kirim (rencana Senin, 30 Nov 2026, bisa mundur sampai 3 hari).',
+    })
+  })
+
+  it('alternatif utama tidak melewati rencana SJ +3', async () => {
+    // isi KJY 30 Nov sampai penuh, lalu daftar ke KJY 30 Nov dengan SJ rencana hari ini (+3)
+    const { used } = await getOccupancy('shared', 'KJY', '2026-11-30')
+    for (let i = used; i < 2; i++) {
+      accepted(await createBooking(input({
+        warehouseCode: 'KJY', date: '2026-11-30', sjCode: await futureSj('KJY', 0, '2026-11-30'), plate: `N 30 ${i}`,
+      }), ctx('shared')))
+    }
+    expect(await getOccupancy('shared', 'KJY', '2026-11-30')).toMatchObject({ used: 2 })
+    const r = await createBooking(input({
+      warehouseCode: 'KJY', date: '2026-11-30', sjCode: await futureSj('KJY', 0, TODAY), plate: 'N 30 C',
+    }), ctx('shared'))
+    if (r.result !== 'rejected_quota') throw new Error(JSON.stringify(r))
+    // 1–3 Des masih kosong, tetapi di luar jendela SJ → tidak ditawarkan
+    expect(r.alternatives.filter((a) => a.kind === 'utama')).toEqual([])
+    expect(r.alternatives.every((a) => a.kind === 'cadangan' && a.date === '2026-11-30')).toBe(true)
   })
 
   it('tanggal lampau / > 14 hari', async () => {

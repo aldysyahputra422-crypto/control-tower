@@ -182,4 +182,10 @@ describe('findAlternatives', () => {
     expect(r.every((x) => x.date <= '2026-12-11')).toBe(true)
     expect(r).toHaveLength(2) // 1 utama + 1 cadangan; utama ke-3 tidak ada
   })
+  test('utamaMaxDate memotong opsi utama, cadangan tetap', () => {
+    const occupied = new Set(['KJY|2026-11-27|1', 'KJY|2026-11-27|2', 'KJY|2026-11-28|1', 'KJY|2026-11-28|2'])
+    const r = findAlternatives({ ...base, occupied, utamaMaxDate: '2026-11-29' })
+    expect(r.filter((x) => x.kind === 'utama').map((x) => x.date)).toEqual(['2026-11-29'])
+    expect(r.find((x) => x.kind === 'cadangan')).toMatchObject({ date: '2026-11-27' })
+  })
 })

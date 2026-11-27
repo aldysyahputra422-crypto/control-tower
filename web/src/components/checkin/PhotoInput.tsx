@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useId, useRef, useState } from 'react'
-import { PHOTO_MAX_BYTES } from '@/lib/domain/constants'
+import { PHOTO_MAX_BYTES, PHOTO_RAW_MAX_BYTES } from '@/lib/domain/constants'
 
 export type PhotoValue = File | null
 
@@ -51,11 +51,13 @@ export function PhotoInput({
     e.target.value = '' // agar memilih file yang sama lagi tetap memicu change
     if (!f) return
     setLocalError(null)
-    if (f.size > PHOTO_MAX_BYTES) { setLocalError('Ukuran foto maksimal 5 MB.'); return }
     if (f.type && !f.type.startsWith('image/')) { setLocalError('File harus berupa foto (JPG, PNG, atau HEIC).'); return }
+    // batas pengaman untuk file mentah; batas 5 MB berlaku untuk file yang benar-benar diunggah
+    if (f.size > PHOTO_RAW_MAX_BYTES) { setLocalError('Ukuran foto maksimal 5 MB.'); return }
     setBusy(true); onBusy(true)
     try {
-      const out = await compress(f)
+      const out = await compress(f) // kompres dulu: foto kamera HP sering > 5 MB
+      if (out.size > PHOTO_MAX_BYTES) { setLocalError('Ukuran foto maksimal 5 MB.'); return }
       if (lastUrl.current) URL.revokeObjectURL(lastUrl.current)
       const u = URL.createObjectURL(out)
       lastUrl.current = u

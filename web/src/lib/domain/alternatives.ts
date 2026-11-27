@@ -10,16 +10,19 @@ export function findAlternatives(input: {
   occupied: Set<string> // "KJY|2026-12-02|1"
   distances: (a: string, b: string) => number
   warehouses: string[]
+  /** Batas akhir tambahan untuk opsi utama (mis. jendela surat jalan rencana +3). Cadangan tidak terpengaruh. */
+  utamaMaxDate?: string
 }): Alternative[] {
-  const { warehouseCode, date, today, occupied, distances, warehouses } = input
+  const { warehouseCode, date, today, occupied, distances, warehouses, utamaMaxDate } = input
   const maxDate = addDays(today, BOOKING_HORIZON_DAYS)
+  const utamaMax = utamaMaxDate && utamaMaxDate < maxDate ? utamaMaxDate : maxDate
   const freeSlot = (w: string, d: string): 1 | 2 | null =>
     ([1, 2] as const).find((s) => !occupied.has(`${w}|${d}|${s}`)) ?? null
 
   const utama: Alternative[] = []
   for (let i = 1; i <= 3; i++) {
     const d = addDays(date, i)
-    if (d > maxDate) break
+    if (d > utamaMax) break
     const slot = freeSlot(warehouseCode, d)
     if (slot) utama.push({ warehouseCode, date: d, slot, kind: 'utama' })
   }
