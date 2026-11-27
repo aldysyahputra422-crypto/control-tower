@@ -1,16 +1,18 @@
 import type { ReactNode } from 'react'
 import { Badge } from '@/components/ui/Badge'
 import { Card } from '@/components/ui/Card'
-import { CardTitle } from '@/components/ui/CardTitle'
+import { PanelHead } from '@/components/ui/CardTitle'
 import type { ChangeBadge } from '@/lib/change'
 
 type Props = {
   title: string
-  /** Satu kalimat penjelasan istilah, langsung di bawah angka. */
+  /** Satu kalimat penjelasan istilah, langsung di bawah judul. */
   explain: string
+  /** Tombol "?" dengan penjelasan lengkap. */
+  info?: ReactNode
   value: ReactNode
   change?: ChangeBadge | null
-  /** Pengganti badge bila tidak ada pembanding (mis. jumlah batch). */
+  /** Pengganti perubahan bila tidak ada pembanding (mis. jumlah batch). */
   aside?: ReactNode
   headerRight?: ReactNode
   children?: ReactNode
@@ -18,37 +20,31 @@ type Props = {
   id?: string
 }
 
-/** Kartu KPI: judul berkotak lime, angka besar ringan, badge perubahan, penjelasan istilah. */
-export function KpiCard({ title, explain, value, change, aside, headerRight, children, className = '', id }: Props) {
+/** Kartu KPI: judul + "?" + petunjuk satu baris, angka kunci 28/500, perubahan sebagai teks tenang. */
+export function KpiCard({ title, explain, info, value, change, aside, headerRight, children, className = '', id }: Props) {
   const titleId = id ? `${id}-title` : undefined
   return (
-    <Card tone="soft" aria-labelledby={titleId} className={`flex flex-col ${className}`} id={id}>
-      <div className="flex items-center justify-between gap-3">
-        <CardTitle id={titleId}>{title}</CardTitle>
-        {headerRight}
-      </div>
-      <div className="mt-6 flex flex-wrap items-end gap-x-3 gap-y-2">
+    <Card aria-labelledby={titleId} className={`flex flex-col ${className}`} id={id}>
+      <PanelHead title={title} titleId={titleId} info={info} hint={explain} right={headerRight} />
+      <div className="mt-5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
         {value}
-        <span className="mb-1">{change ? <Badge change={change} label={`${title} dibanding periode sebelumnya`} /> : aside}</span>
+        {change ? <Badge change={change} label={`${title} dibanding periode sebelumnya`} /> : aside}
       </div>
-      <p className="mt-2.5 max-w-[34ch] text-[13px] leading-snug text-neutral-500">{explain}</p>
       {children}
     </Card>
   )
 }
 
-/** Sub-statistik kecil di dalam kartu (mis. Akurasi, Rusak/Retur). */
+/** Sub-statistik kecil di dalam kartu (mis. Akurasi, Rusak/Retur), dipisah garis tipis, bukan kartu bersarang. */
 export function KpiStat({ label, value, change, explain, testId }: {
   label: string; value: string; change?: ChangeBadge | null; explain: string; testId?: string
 }) {
   return (
     <div className="flex min-w-0 flex-col">
-      <span className="text-[13px] text-neutral-600">{label}</span>
-      <div className="mt-2 flex flex-wrap items-end gap-x-2 gap-y-1.5">
-        <p data-testid={testId} className="text-[28px] leading-none font-light tracking-[-0.02em] text-ink tabular-nums">{value}</p>
-        {change ? <Badge change={change} label={`${label} dibanding periode sebelumnya`} /> : null}
-      </div>
-      <p className="mt-2 text-[12px] leading-snug text-neutral-500">{explain}</p>
+      <span className="text-[13px] text-ink-2">{label}</span>
+      <p data-testid={testId} className="mt-1 text-[20px] leading-7 font-medium text-ink tabular-nums">{value}</p>
+      {change ? <span className="mt-0.5"><Badge change={change} label={`${label} dibanding periode sebelumnya`} against="" /></span> : null}
+      <p className="mt-1 text-[12px] leading-4 text-muted">{explain}</p>
     </div>
   )
 }

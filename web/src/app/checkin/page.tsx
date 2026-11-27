@@ -35,7 +35,7 @@ function PortalSkeleton() {
   return (
     <div aria-busy="true" aria-label="Memuat formulir" className="flex flex-col gap-3">
       {[132, 320, 260].map((h, i) => (
-        <div key={i} className="animate-pulse rounded-card bg-card" style={{ height: h }} />
+        <div key={i} className="animate-pulse rounded-panel bg-card" style={{ height: h }} />
       ))}
     </div>
   )

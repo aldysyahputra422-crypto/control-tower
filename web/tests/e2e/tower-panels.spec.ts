@@ -3,39 +3,106 @@ import path from 'node:path'
 
 const TRUCK = path.join(__dirname, 'fixtures', 'truck.jpg')
 
-test('klik kotak merah membuka detail batch dengan nilai Rp', async ({ page }) => {
+const rp = async (loc: import('@playwright/test').Locator) => Number(await loc.getAttribute('data-rp'))
+
+test('rak FEFO: 4 baris, header pita = legenda, total Kritis + Expired = Value at Risk KPI', async ({ page }) => {
   await page.goto('/')
-  const fefo = page.getByRole('region', { name: 'Matriks FEFO per Gudang × Batch' })
-  // legenda selalu terlihat: kata + aturan + tindakan
-  const legend = fefo.getByRole('list', { name: 'Legenda status batch' })
-  await expect(legend).toContainText('Kritis')
-  await expect(legend).toContainText('1–30 hari')
-  await expect(legend).toContainText('Mutasi/clearance')
-  await expect(legend).toContainText('Blokir, jangan dikirim')
+  const fefo = page.getByRole('region', { name: 'Matriks FEFO per gudang' })
+  const legend = fefo.getByRole('list', { name: 'Status FEFO: legenda dan total' })
+  for (const t of ['Expired', 'Kritis', '1–30 hari lagi', 'Mutasi atau clearance', 'Waspada', 'Aman', 'Kirim normal']) await expect(legend).toContainText(t)
 
-  const box = fefo.getByRole('button', { name: /, Kritis, Rp / }).first()
-  const label = (await box.getAttribute('aria-label'))!
+  await expect(fefo.locator('[data-testid^="fefo-"]:not([data-testid^="fefo-var"])')).toHaveCount(4)
+  await expect(fefo.getByRole('list', { name: /^Batch di Gudang / })).toHaveCount(4)
+  // baris diurutkan dari Value at Risk terbesar
+  const order = await fefo.locator('[data-testid^="fefo-var-"]').evaluateAll((els) => els.map((e) => Number(e.getAttribute('data-rp'))))
+  expect(order).toEqual([...order].sort((a, b) => b - a))
+
+  const kpi = await rp(page.getByTestId('kpi-var'))
+  expect(kpi).toBeGreaterThan(0)
+  let rowSum = 0
+  for (const code of ['KJY', 'SDA', 'MJK', 'SBY']) {
+    rowSum += await rp(fefo.getByTestId(`row-band-${code}-hitam`)) + await rp(fefo.getByTestId(`row-band-${code}-merah`))
+  }
+  expect(rowSum).toBe(kpi)
+  expect(await rp(fefo.getByTestId('band-hitam')) + await rp(fefo.getByTestId('band-merah'))).toBe(kpi)
+  expect(await rp(fefo.getByTestId('fefo-var'))).toBe(kpi)
+
+  // tidak ada lagi glyph bentuk lama (●▲◆■) atau kotak bertulisan "hr"
+  await expect(page.locator('svg[viewBox="0 0 10 10"]')).toHaveCount(0)
+  await expect(fefo.getByRole('list', { name: 'Legenda status batch' })).toHaveCount(0)
+  await expect(fefo.locator('[data-batch]', { hasText: /\S/ })).toHaveCount(0)
+})
+
+test('klik balok Kritis membuka callout ber-stempel, lalu detail batch dengan nilai Rp', async ({ page }) => {
+  await page.goto('/')
+  const fefo = page.getByRole('region', { name: 'Matriks FEFO per gudang' })
+  const block = fefo.locator('[data-band="merah"]').first()
+  const label = (await block.getAttribute('aria-label'))!
   const [, batchId, sku] = label.match(/^Batch (B-\d+), ([^,]+),/)!
-  await expect(box).toContainText(/\d+\s*hr/)
-  await box.click()
+  await block.click()
+  await expect(block).toHaveAttribute('aria-expanded', 'true')
 
-  const detail = page.getByRole('dialog', { name: sku })
+  const callout = page.getByTestId('batch-callout')
+  await expect(callout).toBeVisible()
+  await expect(callout).toHaveAccessibleName(sku)
+  await expect(callout).toContainText(batchId)
+  await expect(callout).toContainText(/Kritis · \d+ hari lagi/)
+  await expect(callout.locator('[data-stamp]')).toContainText(/\d+\s*hari/)
+  await expect(callout).toContainText(/(Chilled|Frozen) · \d+ karton · exp \d{1,2} \w{3}/)
+  await expect(callout).toContainText(/Rp [\d.,]+( jt| M)?/)
+
+  await callout.getByRole('button', { name: 'Lihat detail' }).click()
+  const detail = page.getByRole('dialog', { name: sku }).and(page.locator('dialog'))
   await expect(detail).toBeVisible()
   await expect(detail).toContainText(batchId)
   await expect(detail).toContainText('Kritis')
   await expect(detail).toContainText(/Nilai stok\s*Rp [\d.,]+( jt)?/)
   await expect(detail).toContainText(/Kedaluwarsa\s*\w+, \d{1,2} \w{3} \d{4}/)
-  await expect(detail).toContainText(/\d+ karton/)
   await page.keyboard.press('Escape')
   await expect(detail).toBeHidden()
-  await expect(box).toBeFocused()
+  await expect(callout).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(callout).toBeHidden()
+  await expect(block).toBeFocused()
+  await expect(block).toHaveAttribute('aria-expanded', 'false')
+})
+
+test('"Tangani minggu ini": ≤ 7 hari urut sisa hari; klik baris membuka balok yang sama di rak', async ({ page }) => {
+  await page.goto('/')
+  const week = page.getByRole('region', { name: 'Tangani minggu ini' })
+  await expect(week.getByTestId('minggu-blocked')).toContainText(/\d+ batch diblokir/)
+  await expect(week.getByTestId('minggu-blocked')).toContainText('tidak bisa dijual')
+  const rows = week.getByRole('list', { name: 'Batch yang harus ditangani' }).locator('[data-open-batch]')
+  const n = await rows.count()
+  expect(n).toBeGreaterThan(0)
+  expect(n).toBeLessThanOrEqual(10)
+  const days = await rows.locator('[data-stamp]').evaluateAll((els) => els.map((e) => Number(e.textContent!.match(/\d+/)![0])))
+  expect(days).toEqual([...days].sort((a, b) => a - b))
+  expect(Math.max(...days)).toBeLessThanOrEqual(7)
+
+  const row = rows.nth(1)
+  const id = (await row.getAttribute('data-open-batch'))!
+  await row.click()
+  const callout = page.getByTestId('batch-callout')
+  await expect(callout).toBeVisible()
+  await expect(callout).toContainText(id)
+  await expect(page.locator(`[data-batch="${id}"]`)).toHaveAttribute('aria-expanded', 'true')
+  await page.keyboard.press('Escape')
+  await expect(callout).toBeHidden()
+  await expect(row).toBeFocused()
+
+  // "Lihat semua N" membuka seluruh batch Kritis
+  const more = week.getByRole('button', { name: /^Lihat semua \d+$/ })
+  const total = Number((await more.textContent())!.match(/\d+/)![0])
+  await more.click()
+  await expect(rows).toHaveCount(total)
 })
 
 test('advisor menampilkan saran mutasi KJY → SBY', async ({ page }) => {
   // Semua gudang: defisit Yoghurt Stroberi di Surabaya dibagi menurut FEFO lintas sumber —
   // batch Sidoarjo (sisa 3 hari) mendapatkannya lebih dulu, tanpa alokasi ganda.
   await page.goto('/')
-  const all = page.getByRole('region', { name: 'Advisor: Aksi Teratas' }).getByRole('listitem')
+  const all = page.getByRole('region', { name: 'Advisor: aksi teratas' }).getByRole('listitem')
   expect(await all.count()).toBeGreaterThan(0)
   expect(await all.count()).toBeLessThanOrEqual(5)
   const toSby = all.filter({ hasText: /Yoghurt Stroberi 200 ml .* ke Surabaya/ })
@@ -45,22 +112,22 @@ test('advisor menampilkan saran mutasi KJY → SBY', async ({ page }) => {
 
   // Filter Kejayan: saran dari sudut gudang itu → mutasi Kejayan ke Surabaya
   await page.goto('/?gudang=KJY')
-  const advisor = page.getByRole('region', { name: 'Advisor: Aksi Teratas' })
+  const advisor = page.getByRole('region', { name: 'Advisor: aksi teratas' })
   const mutasi = advisor.getByRole('listitem').filter({ hasText: 'dari Kejayan ke Surabaya' }).first()
   await expect(mutasi).toContainText('Mutasi stok')
   await expect(mutasi).toContainText(/Potensi hemat\s*Rp [\d.,]+/)
   // filter ke Mojokerto → saran KJY hilang
   await page.goto('/?gudang=MJK')
-  await expect(page.getByRole('region', { name: 'Advisor: Aksi Teratas' })).not.toContainText('dari Kejayan ke Surabaya')
+  await expect(page.getByRole('region', { name: 'Advisor: aksi teratas' })).not.toContainText('dari Kejayan ke Surabaya')
 })
 
 test('zona frozen MJK berstatus Menyimpang', async ({ page }) => {
   await page.goto('/')
   const row = page.getByTestId('fefo-MJK')
-  await expect(row.getByTestId('temp-frozen')).toContainText(/Frozen −?\d+,\d °C · Menyimpang/)
-  await expect(row.getByTestId('temp-frozen')).toContainText('target ≤ −18 °C')
-  await expect(row.getByTestId('temp-chilled')).toContainText(/Chilled \d+,\d °C · Normal/)
-  await expect(row.getByTestId('temp-chilled')).toContainText('target 2–8 °C')
+  await expect(row.getByTestId('temp-frozen')).toContainText(/Frozen\s*−?\d+,\d °C\s*Menyimpang/)
+  await expect(row.getByTestId('temp-frozen')).toContainText(/di luar target lebih dari 30 menit dalam 24 jam terakhir; saat ini (sudah dalam|masih di luar) target/)
+  await expect(row.getByTestId('temp-chilled')).toContainText(/Chilled\s*\d+,\d °C\s*Normal/)
+  await expect(page.getByRole('region', { name: 'Matriks FEFO per gudang' })).toContainText('target chilled 2–8 °C, frozen ≤ −18 °C')
   // filter gudang: hanya satu baris
   await page.goto('/?gudang=SDA')
   await expect(page.getByTestId('fefo-SDA')).toBeVisible()
@@ -100,7 +167,7 @@ test('booking dari portal muncul di Log Gate-In dengan thumbnail, lalu bisa dita
   await expect(page.getByRole('heading', { name: 'DITERIMA' })).toBeVisible()
 
   await page.goto('/')
-  const log = page.getByRole('region', { name: 'Log Gate-In' })
+  const log = page.getByRole('region', { name: 'Log gate-in' })
   await expect(log.getByRole('tab', { name: /Hari ini/ })).toHaveAttribute('aria-selected', 'true')
   const row = log.getByRole('row').filter({ hasText: plate })
   await expect(row).toHaveCount(1)
@@ -122,7 +189,9 @@ test('booking dari portal muncul di Log Gate-In dengan thumbnail, lalu bisa dita
   await expect(modal).toBeHidden()
 
   // baris contoh dari seed tidak bisa diubah
-  await expect(log.getByText('Data contoh – tidak bisa diubah').first()).toBeVisible()
+  // "Data contoh" disebut sekali di keterangan tabel, tidak per baris
+  await expect(log.locator('caption')).toContainText('Data contoh dari seed bersama')
+  await expect(log.locator('tbody')).not.toContainText('Data contoh – tidak bisa diubah')
 
   await row.getByRole('button', { name: 'Tandai tiba' }).click()
   await expect(row.getByTestId('booking-status')).toHaveText('Tiba')
@@ -131,33 +200,50 @@ test('booking dari portal muncul di Log Gate-In dengan thumbnail, lalu bisa dita
   await expect(row.getByTestId('booking-status')).toHaveText('Selesai')
 })
 
-test('matriks FEFO: satu tab stop per gudang, panah di dalam baris, tautan lewati ke Advisor', async ({ page }) => {
+test('rak FEFO: satu tab stop per gudang, panah di dalam rak, Enter membuka callout, tautan lewati ke Advisor', async ({ page }) => {
   await page.goto('/')
-  const kjy = page.getByTestId('fefo-KJY').locator('[data-batch]')
-  const sda = page.getByTestId('fefo-SDA').locator('[data-batch]')
-  await expect(page.getByTestId('fefo-KJY').locator('[data-batch][tabindex="0"]')).toHaveCount(1)
-  const n = await kjy.count()
+  const fefo = page.getByRole('region', { name: 'Matriks FEFO per gudang' })
+  const rowIds = await fefo.locator('[data-testid^="fefo-"]:not([data-testid^="fefo-var"])').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')!))
+  const first = page.getByTestId(rowIds[0]).locator('[data-batch]')
+  const second = page.getByTestId(rowIds[1]).locator('[data-batch]')
+  await expect(page.getByTestId(rowIds[0]).locator('[data-batch][tabindex="0"]')).toHaveCount(1)
+  const n = await first.count()
   expect(n).toBeGreaterThan(20)
 
-  await kjy.first().focus()
-  await page.keyboard.press('ArrowRight')
-  await expect(kjy.nth(1)).toBeFocused()
-  await expect(kjy.nth(1)).toHaveAttribute('tabindex', '0')
-  await expect(kjy.first()).toHaveAttribute('tabindex', '-1')
-  await page.keyboard.press('End')
-  await expect(kjy.nth(n - 1)).toBeFocused()
-  await page.keyboard.press('Home')
-  await expect(kjy.first()).toBeFocused()
-  await page.keyboard.press('ArrowDown')
-  const down = await page.evaluate(() => document.activeElement?.getAttribute('data-batch'))
-  expect(down).not.toBe(await kjy.first().getAttribute('data-batch'))
-  expect(await kjy.evaluateAll((els, id) => els.some((e) => e.getAttribute('data-batch') === id), down)).toBe(true)
-  await page.keyboard.press('ArrowUp')
-  await expect(kjy.first()).toBeFocused()
-
-  // Tab keluar dari baris Kejayan langsung ke kotak pertama Sidoarjo
+  // Tab masuk ke rak pertama: fokus di balok paling kiri (paling mendesak)
+  await page.getByRole('button', { name: 'Penjelasan: Matriks FEFO' }).focus()
+  await page.keyboard.press('Tab') // tautan lewati
   await page.keyboard.press('Tab')
-  await expect(sda.first()).toBeFocused()
+  await expect(first.first()).toBeFocused()
+  await page.keyboard.press('ArrowRight')
+  await expect(first.nth(1)).toBeFocused()
+  await expect(first.nth(1)).toHaveAttribute('tabindex', '0')
+  await expect(first.first()).toHaveAttribute('tabindex', '-1')
+  await page.keyboard.press('End')
+  await expect(first.nth(n - 1)).toBeFocused()
+  await page.keyboard.press('Home')
+  await expect(first.first()).toBeFocused()
+
+  // atas/bawah = tumpukan yang sama (Expired: selalu ≥ 2 balok bertumpuk di seed)
+  await page.keyboard.press('ArrowUp')
+  const up = page.locator(':focus')
+  await expect(up).toHaveAttribute('data-stack', '1')
+  await expect(up).toHaveAttribute('data-band', (await first.first().getAttribute('data-band'))!)
+  await page.keyboard.press('ArrowDown')
+  await expect(first.first()).toBeFocused()
+
+  // Enter membuka callout, Esc menutup dan fokus kembali
+  await page.keyboard.press('Enter')
+  const callout = page.getByTestId('batch-callout')
+  await expect(callout).toBeVisible()
+  await expect(callout).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(callout).toBeHidden()
+  await expect(first.first()).toBeFocused()
+
+  // Tab keluar dari rak pertama langsung ke balok pertama rak berikutnya
+  await page.keyboard.press('Tab')
+  await expect(second.first()).toBeFocused()
 
   // tautan lewati: muncul saat difokus, memindahkan fokus ke Advisor
   await page.getByRole('button', { name: 'Penjelasan: Matriks FEFO' }).focus()

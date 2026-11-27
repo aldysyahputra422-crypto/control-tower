@@ -7,8 +7,8 @@ test('halaman utama memuat semua kartu tanpa error konsol', async ({ page }) => 
 
   await page.goto('/')
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Gudang Dingin Jawa Timur')
-  for (const name of ['Value at Risk', 'Lead Time Pabrik → Gudang', '5 Rute Paling Lambat', 'Truk Hari Ini', 'Hemat Demurrage',
-    'Matriks FEFO per Gudang × Batch', 'Advisor: Aksi Teratas', 'Log Gate-In']) {
+  for (const name of ['Value at Risk', 'Lead time pabrik → gudang', '5 rute paling lambat', 'Truk hari ini', 'Hemat demurrage',
+    'Matriks FEFO per gudang', 'Tangani minggu ini', 'Advisor: aksi teratas', 'Log gate-in']) {
     await expect(page.getByRole('heading', { name, exact: true })).toBeVisible()
   }
   await expect(page.getByTestId('kpi-var')).toContainText('Rp')
@@ -17,7 +17,10 @@ test('halaman utama memuat semua kartu tanpa error konsol', async ({ page }) => 
   await expect(page.getByRole('img', { name: /Rute paling lambat/ })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Baca studi kasus (2 menit)' })).toHaveAttribute('href', '/studi-kasus')
   await expect(page.getByRole('link', { name: 'Coba portal sopir' })).toHaveAttribute('href', '/checkin')
-  await expect(page.getByTestId('truk-KJY')).toContainText('2/2')
+  await expect(page.getByTestId('truk-KJY')).toContainText('Penuh 2/2')
+  // rail berlabel (§10.5): setiap tautan punya teks terlihat
+  const rail = page.getByRole('navigation', { name: 'Navigasi utama' })
+  for (const label of ['Dasbor', 'FEFO & suhu', 'Portal sopir', 'Studi kasus']) await expect(rail.getByRole('link', { name: label })).toBeVisible()
   expect(errors).toEqual([])
 })
 

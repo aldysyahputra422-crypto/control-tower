@@ -15,7 +15,7 @@ describe('changeBadge', () => {
   })
   it('lead time turun 10% → baik', () => {
     expect(changeBadge(2.7, 3, { mode: 'relative', better: 'down' }))
-      .toEqual({ text: '10%', direction: 'down', tone: 'good' })
+      .toEqual({ text: '10,0%', direction: 'down', tone: 'good' })
   })
   it('lead time naik 12,3% → buruk', () => {
     expect(changeBadge(3.369, 3, { mode: 'relative', better: 'down' }))
@@ -29,7 +29,7 @@ describe('changeBadge', () => {
   })
   it('better none → selalu netral', () => {
     expect(changeBadge(8, 4, { mode: 'relative', better: 'none' }))
-      .toEqual({ text: '100%', direction: 'up', tone: 'neutral' })
+      .toEqual({ text: '100,0%', direction: 'up', tone: 'neutral' })
   })
   it('relatif dari nol → null (tak terdefinisi)', () => {
     expect(changeBadge(5, 0, { mode: 'relative', better: 'up' })).toBeNull()

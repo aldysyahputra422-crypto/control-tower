@@ -3,7 +3,7 @@ import {
   MAX_TRUCKS_PER_DAY, QUOTA_BUSY_THRESHOLD, TRANSPORT_COST_PER_CARTON_KM, TRUCK_COST_PER_HOUR,
 } from './constants'
 import { formatTanggal } from './dates'
-import { fefoStatus } from './fefo'
+import { fefoStatus, type FefoStatus } from './fefo'
 import { slowestRoutes, stockAccuracy } from './kpi'
 
 export type AdviceKind = 'mutasi' | 'rute' | 'suhu' | 'kuota' | 'akurasi'
@@ -14,6 +14,8 @@ export type Advice = {
   reason: string
   impactRp: number
   warehouseCode: string
+  /** Hanya mutasi: batch yang disarankan (untuk stempel "hari lagi"). */
+  batch?: { id: string; daysLeft: number; status: FefoStatus }
 }
 
 /** Semua angka sudah diagregasi oleh lapisan kueri (Task 11); tanpa tipe DB. */
@@ -113,6 +115,7 @@ function mutasi(input: AdvisorInput, name: (code: string) => string): Advice[] {
       title: `Pindahkan ${best.qty} karton ${s.name} (batch ${b.id}) dari ${name(b.warehouseCode)} ke ${name(best.y)} (± ${best.km} km)`,
       reason: `Sisa umur ${sisaHari} hari; di ${name(b.warehouseCode)} baru habis dalam ${habis}.`,
       impactRp: Math.round(best.impact),
+      batch: { id: b.id, daysLeft: sisaHari, status },
     })
   }
   return out

@@ -19,13 +19,10 @@ export class PanelBoundary extends Component<Props, { failed: boolean }> {
   render() {
     if (!this.state.failed) return this.props.children
     return (
-      <section role="alert" className={`flex flex-col gap-2 rounded-card bg-card-soft p-5 ${this.props.className ?? ''}`}>
-        <h2 className="flex items-center gap-2.5 text-[15px] font-medium text-ink">
-          <span aria-hidden className="size-3 shrink-0 rounded-[3px] bg-lime" />
-          {this.props.title}
-        </h2>
-        <p className="text-[14px] text-neutral-700">Panel ini gagal ditampilkan.</p>
-        <p className="text-[13px] text-neutral-500">Muat ulang halaman. Angka di kartu lain tetap bisa dibaca.</p>
+      <section role="alert" className={`flex flex-col gap-2 rounded-panel bg-card p-6 ${this.props.className ?? ''}`}>
+        <h2 className="text-[16px] leading-6 font-medium text-ink">{this.props.title}</h2>
+        <p className="text-[14px] text-ink-2">Panel ini gagal ditampilkan.</p>
+        <p className="text-[13px] text-muted">Muat ulang halaman. Angka di kartu lain tetap bisa dibaca.</p>
       </section>
     )
   }

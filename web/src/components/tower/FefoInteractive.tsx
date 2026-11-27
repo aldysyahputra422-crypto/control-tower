@@ -1,16 +1,29 @@
 'use client'
 
-import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { ArrowRight, ChevronRight } from 'lucide-react'
+import { Stamp } from '@/components/ui/Stamp'
+import type { FefoStatus } from '@/lib/domain/fefo'
+import type { weekList } from '@/lib/fefo-rack'
+import { formatDateShort, formatRupiah } from '@/lib/format'
+import { ZONE_LABEL, batchTag } from '@/lib/tower-view'
 import { BatchDetail, type DetailBatch } from './BatchDetail'
 
-const KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'])
+type Week = ReturnType<typeof weekList<DetailBatch>>
 
-/** Jadikan `el` satu-satunya tab stop di daftarnya (roving tabindex). */
+const KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'])
+const CALLOUT_W = 296
+
+const TAG_INK: Record<FefoStatus, string> = {
+  hitam: 'text-ink', merah: 'text-kritis-ink', kuning: 'text-waspada-ink', hijau: 'text-aman-ink',
+}
+
+/** Jadikan `el` satu-satunya tab stop di rak barisnya (roving tabindex). */
 function makeTabStop(list: Element, el: HTMLElement) {
   for (const o of list.querySelectorAll<HTMLElement>('[data-batch]')) o.tabIndex = o === el ? 0 : -1
 }
 
-/** Panah kiri/kanan = kotak sebelah, atas/bawah = baris kotak di atas/bawah (kolom terdekat), Home/End = ujung. */
+/** Kiri/kanan = balok sebelum/sesudah (urut sisa umur), atas/bawah = balok di tumpukan yang sama, Home/End = ujung rak. */
 function onArrow(e: KeyboardEvent<HTMLDivElement>) {
   if (!KEYS.has(e.key)) return
   const el = (e.target as HTMLElement).closest<HTMLElement>('[data-batch]')
@@ -24,36 +37,122 @@ function onArrow(e: KeyboardEvent<HTMLDivElement>) {
   else if (e.key === 'Home') j = 0
   else if (e.key === 'End') j = items.length - 1
   else {
-    const r = el.getBoundingClientRect()
-    const down = e.key === 'ArrowDown'
-    const rowTops = [...new Set(items.map((o) => Math.round(o.getBoundingClientRect().top)))].sort((a, b) => a - b)
-    const k = rowTops.indexOf(Math.round(r.top)) + (down ? 1 : -1)
-    if (k >= 0 && k < rowTops.length) {
-      const cx = r.left + r.width / 2
-      const row = items.filter((o) => Math.round(o.getBoundingClientRect().top) === rowTops[k])
-      const best = row.reduce((a, o) => {
-        const d = Math.abs(o.getBoundingClientRect().left + o.getBoundingClientRect().width / 2 - cx)
-        return d < a.d ? { o, d } : a
-      }, { o: row[0], d: Infinity })
-      j = items.indexOf(best.o)
-    }
+    const want = Number(el.dataset.stack) + (e.key === 'ArrowUp' ? 1 : -1)
+    const k = items.findIndex((o) => o.dataset.band === el.dataset.band && o.dataset.bin === el.dataset.bin && Number(o.dataset.stack) === want)
+    if (k >= 0) j = k
   }
   e.preventDefault()
   makeTabStop(list, items[j])
   items[j].focus()
 }
 
+function ListRow({ b, onOpen }: { b: DetailBatch; onOpen: (id: string, el: HTMLElement) => void }) {
+  return (
+    <li>
+      <button
+        type="button"
+        data-open-batch={b.id}
+        onClick={(e) => onOpen(b.id, e.currentTarget)}
+        className="grid w-full grid-cols-[48px_minmax(0,1fr)_auto_16px] items-center gap-3 rounded-card px-2 py-2 text-left transition-colors hover:bg-raised focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ink"
+      >
+        <Stamp b={b} />
+        <span className="min-w-0">
+          <span className="block truncate text-[14px] font-medium text-ink">{b.skuName}</span>
+          <span className="block truncate text-[12px] leading-4 text-muted tabular-nums">
+            {b.warehouseName} · <span className="font-mono">{b.id}</span> · {b.qtyCartons} karton
+          </span>
+        </span>
+        <span className="text-right text-[14px] font-medium whitespace-nowrap text-ink tabular-nums">{formatRupiah(b.valueRp)}</span>
+        <ChevronRight aria-hidden size={16} strokeWidth={1.5} className="text-muted" />
+      </button>
+    </li>
+  )
+}
+
 /**
- * Satu pembungkus klien untuk seluruh matriks: kotak-kotak tetap dirender server,
- * klik ditangkap lewat delegasi `[data-batch]` lalu membuka BatchDetail.
+ * Klien tipis di atas rak yang dirender server: delegasi klik/keyboard pada `[data-batch]`, callout ber-stempel
+ * di samping balok, daftar "Tangani minggu ini" (fallback keyboard untuk balok kecil), dan dialog detail batch.
  */
-export function FefoInteractive({ batches, children }: { batches: DetailBatch[]; children: ReactNode }) {
+export function FefoInteractive({ batches, week, children }: { batches: DetailBatch[]; week: Week; children: ReactNode }) {
   const byId = useMemo(() => new Map(batches.map((b) => [b.id, b])), [batches])
-  const [selected, setSelected] = useState<DetailBatch | null>(null)
+  const wrap = useRef<HTMLDivElement>(null)
+  const callout = useRef<HTMLDivElement>(null)
   const opener = useRef<HTMLElement | null>(null)
+  const [open, setOpen] = useState<{ id: string; left: number; top: number } | null>(null)
+  const [detail, setDetail] = useState<DetailBatch | null>(null)
+  const detailOpen = useRef(false)
+  const [all, setAll] = useState(false)
+
+  const block = useCallback((id: string) => wrap.current?.querySelector<HTMLElement>(`[data-batch="${CSS.escape(id)}"]`) ?? null, [])
+
+  const place = useCallback((id: string) => {
+    const el = block(id)
+    const w = wrap.current
+    if (!el || !w) return null
+    const r = el.getBoundingClientRect()
+    const o = w.getBoundingClientRect()
+    let left = r.right - o.left + 8
+    if (left + CALLOUT_W > o.width) left = Math.max(0, r.left - o.left - 8 - CALLOUT_W)
+    const top = Math.max(0, r.top - o.top - 24)
+    return { id, left, top }
+  }, [block])
+
+  const close = useCallback((returnFocus: boolean) => {
+    setOpen((cur) => {
+      if (cur) block(cur.id)?.setAttribute('aria-expanded', 'false')
+      return null
+    })
+    if (returnFocus) opener.current?.focus()
+  }, [block])
+
+  const show = useCallback((id: string, from: HTMLElement) => {
+    const el = block(id)
+    if (!el) return
+    el.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    const list = el.closest('ul')
+    if (list) makeTabStop(list, el)
+    for (const o of wrap.current!.querySelectorAll('[data-batch][aria-expanded="true"]')) o.setAttribute('aria-expanded', 'false')
+    el.setAttribute('aria-expanded', 'true')
+    opener.current = from
+    setOpen(place(id))
+  }, [block, place])
+
+  // fokus pindah ke callout saat dibuka; Esc / klik di luar menutup
+  useLayoutEffect(() => {
+    if (open) callout.current?.focus()
+  }, [open?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key === 'Escape' && !detail) {
+        e.preventDefault()
+        close(true)
+      }
+    }
+    const onDown = (e: PointerEvent) => {
+      const t = e.target as HTMLElement
+      if (callout.current?.contains(t) || t.closest('[data-batch],[data-open-batch]')) return
+      close(false)
+    }
+    const onResize = () => setOpen((cur) => (cur ? place(cur.id) : cur))
+    document.addEventListener('keydown', onKey)
+    document.addEventListener('pointerdown', onDown)
+    window.addEventListener('resize', onResize)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.removeEventListener('pointerdown', onDown)
+      window.removeEventListener('resize', onResize)
+    }
+  }, [open, detail, close, place])
+
+  const b = open ? byId.get(open.id) : undefined
+  const rows = all ? week.kritis : week.shown
 
   return (
     <div
+      ref={wrap}
+      className="relative"
       onKeyDown={onArrow}
       onFocus={(e) => {
         const el = (e.target as HTMLElement).closest<HTMLElement>('[data-batch]')
@@ -62,18 +161,117 @@ export function FefoInteractive({ batches, children }: { batches: DetailBatch[];
       }}
       onClick={(e) => {
         const el = (e.target as HTMLElement).closest<HTMLElement>('[data-batch]')
-        const b = el ? byId.get(el.dataset.batch!) : undefined
-        if (!el || !b) return
-        opener.current = el
-        setSelected(b)
+        if (!el || !byId.has(el.dataset.batch!)) return
+        if (open?.id === el.dataset.batch) close(false)
+        else show(el.dataset.batch!, el)
       }}
     >
       {children}
+
+      {/* Tangani minggu ini: selalu terlihat, fallback keyboard untuk balok kecil */}
+      <section aria-labelledby="minggu-title" className="mt-6 grid gap-x-6 gap-y-4 border-t border-hairline pt-5 lg:grid-cols-[216px_minmax(0,1fr)]">
+        <div>
+          <h3 id="minggu-title" className="text-[16px] leading-6 font-medium text-ink">Tangani minggu ini</h3>
+          <p className="mt-1 text-[13px] leading-5 text-ink-2">
+            Batch yang diblokir dan batch Kritis yang kedaluwarsa dalam 7 hari. Klik untuk melihat baloknya di rak.
+          </p>
+        </div>
+        <div className="min-w-0">
+          <div data-testid="minggu-blocked" className="mb-4 grid grid-cols-[48px_minmax(0,1fr)_auto] items-center gap-3 border-b border-hairline px-2 pb-4">
+            <span aria-hidden className="grid h-12 place-items-center rounded-[6px] bg-expired font-mono text-[11px] font-medium tracking-[0.04em] text-white">EXP</span>
+            <div className="min-w-0">
+              <p className="text-[14px] font-medium text-ink tabular-nums">{week.blocked.count} batch diblokir</p>
+              <p className="text-[12px] leading-4 text-muted tabular-nums">
+                Expired atau rusak · {week.blocked.expired} kedaluwarsa, {week.blocked.damaged} rusak · di karantina
+              </p>
+            </div>
+            <p className="text-right">
+              <span className="block text-[14px] font-medium whitespace-nowrap text-ink tabular-nums">{formatRupiah(week.blocked.valueRp)}</span>
+              <span className="block text-[12px] leading-4 text-muted">tidak bisa dijual</span>
+            </p>
+          </div>
+          <p className="flex justify-between gap-3 px-2 text-[12px] leading-4 text-muted tabular-nums">
+            <span>{all ? `Semua batch Kritis · ${week.kritis.length} batch, urut sisa hari` : `Kritis, 7 hari atau kurang · ${week.urgent.length} batch, urut sisa hari`}</span>
+            <span>{formatRupiah(all ? week.kritis.reduce((a, x) => a + x.valueRp, 0) : week.urgentValueRp)}</span>
+          </p>
+          {rows.length ? (
+            <ul
+              aria-label="Batch yang harus ditangani"
+              className="mt-1.5 grid gap-x-6 gap-y-0.5 xl:grid-flow-col xl:grid-cols-2 xl:[grid-template-rows:repeat(var(--rows),auto)]"
+              style={{ '--rows': Math.ceil(rows.length / 2) } as React.CSSProperties}
+            >
+              {rows.map((x) => <ListRow key={x.id} b={x} onOpen={show} />)}
+            </ul>
+          ) : (
+            <p className="mt-2 px-2 text-[13px] text-muted">Tidak ada batch Kritis yang kedaluwarsa dalam 7 hari.</p>
+          )}
+          {week.rest > 0 || all ? (
+            <div className="mt-2 flex items-center justify-between gap-3 border-t border-hairline px-2 pt-3 text-[13px] text-ink-2">
+              <span className="tabular-nums">{all ? 'Menampilkan semua batch Kritis' : `${week.rest} batch Kritis lain, sampai 30 hari`}</span>
+              <button
+                type="button"
+                aria-expanded={all}
+                onClick={() => setAll((v) => !v)}
+                className="inline-flex h-8 items-center rounded-control px-2.5 font-medium text-ink transition-colors hover:bg-raised focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+              >
+                {all ? 'Tampilkan 7 hari saja' : `Lihat semua ${week.kritis.length}`}
+              </button>
+            </div>
+          ) : null}
+        </div>
+      </section>
+
+      {open && b ? (
+        <div
+          ref={callout}
+          role="dialog"
+          aria-labelledby="callout-sku"
+          tabIndex={-1}
+          data-testid="batch-callout"
+          onBlur={(e) => {
+            const next = e.relatedTarget as HTMLElement | null
+            if (next && !callout.current?.contains(next) && !detailOpen.current) close(false)
+          }}
+          className="absolute z-30 rounded-card bg-card p-3.5 shadow-[0_0_0_1px_var(--color-hairline-strong),0_8px_24px_rgb(0_0_0/0.08)] outline-none"
+          style={{ left: open.left, top: open.top, width: CALLOUT_W }}
+        >
+          <p className="flex justify-between gap-2 text-[12px] leading-4 text-muted">
+            <span className="font-mono">{b.id}</span>
+            <span className={`font-medium ${TAG_INK[b.status]}`}>{batchTag(b)}</span>
+          </p>
+          <div className="mt-2 grid grid-cols-[48px_minmax(0,1fr)] items-center gap-3">
+            <Stamp b={b} />
+            <div className="min-w-0">
+              <p id="callout-sku" className="text-[14px] leading-5 font-medium text-ink">{b.skuName}</p>
+              <p className="text-[13px] leading-5 text-ink-2 tabular-nums">
+                {ZONE_LABEL[b.zone]} · {b.qtyCartons} karton · exp {formatDateShort(b.expiry)}
+              </p>
+              <p className="text-[12px] leading-4 text-muted">Gudang {b.warehouseName}</p>
+            </div>
+          </div>
+          <div className="mt-3 flex items-center justify-between border-t border-hairline pt-2.5">
+            <span className="text-[14px] font-medium text-ink tabular-nums">{formatRupiah(b.valueRp)}</span>
+            <button
+              type="button"
+              onClick={() => {
+                detailOpen.current = true
+                setDetail(b)
+              }}
+              className="-mr-1.5 inline-flex h-8 items-center gap-1 rounded-control px-1.5 text-[13px] text-ink transition-colors hover:bg-raised focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+            >
+              Lihat detail <ArrowRight aria-hidden size={16} strokeWidth={1.5} />
+            </button>
+          </div>
+        </div>
+      ) : null}
+
       <BatchDetail
-        batch={selected}
+        batch={detail}
         onClose={() => {
-          setSelected(null)
-          opener.current?.focus()
+          detailOpen.current = false
+          setDetail(null)
+          if (callout.current) callout.current.focus()
+          else opener.current?.focus()
         }}
       />
     </div>

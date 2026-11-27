@@ -64,8 +64,8 @@ export function InfoPopover({ label, title, children, align = 'start', className
         aria-expanded={open}
         aria-controls={open ? `${id}-panel` : undefined}
         onClick={() => setOpen((o) => !o)}
-        className={`grid size-7 place-items-center rounded-full text-[13px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${
-          open ? 'bg-ink text-white' : 'bg-card text-neutral-600 ring-1 ring-black/[0.08] ring-inset hover:text-ink'
+        className={`grid size-6 shrink-0 place-items-center rounded-control text-[12px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${
+          open ? 'bg-ink text-white' : 'bg-card text-ink-2 ring-1 ring-hairline-strong ring-inset hover:bg-raised hover:text-ink'
         }`}
       >
         <span aria-hidden>?</span>
@@ -77,7 +77,7 @@ export function InfoPopover({ label, title, children, align = 'start', className
           role="dialog"
           aria-labelledby={`${id}-title`}
           tabIndex={-1}
-          className={`absolute top-full z-40 mt-2 w-[min(340px,calc(100vw-48px))] rounded-[18px] bg-ink p-4 text-left text-white shadow-[0_12px_32px_-12px_rgba(0,0,0,0.35)] outline-none ${
+          className={`absolute top-full z-40 mt-2 w-[min(340px,calc(100vw-48px))] rounded-card bg-ink p-4 text-left text-white shadow-[0_12px_32px_-12px_rgba(0,0,0,0.35)] outline-none ${
             align === 'end' ? 'right-0' : 'left-0'
           }`}
         >

@@ -16,7 +16,7 @@ function jamSekarang() {
 export function WaBubble({ wa, to }: { wa: WaInfo; to?: string }) {
   const s = STATUS[wa.status]
   return (
-    <section aria-labelledby="wa-title" className="rounded-card bg-card p-5">
+    <section aria-labelledby="wa-title" className="rounded-panel bg-card p-5">
       <div className="flex items-baseline justify-between gap-3">
         <CardTitle id="wa-title">Pesan WhatsApp</CardTitle>
         {to && <span className="text-[13px] text-neutral-500 tabular-nums">ke {to}</span>}

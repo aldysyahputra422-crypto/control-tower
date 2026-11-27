@@ -1,7 +1,8 @@
 import type { Metadata } from 'next'
 import { connection } from 'next/server'
 import { Suspense } from 'react'
-import { CardTitle } from '@/components/ui/CardTitle'
+import { PanelHead } from '@/components/ui/CardTitle'
+import { InfoPopover } from '@/components/ui/InfoPopover'
 import { Tag } from '@/components/ui/Badge'
 import { BigNumber } from '@/components/ui/BigNumber'
 import { Rail } from '@/components/ui/Rail'
@@ -10,10 +11,9 @@ import { KpiCard, KpiStat } from '@/components/tower/KpiCard'
 import { LeadTimeBars } from '@/components/tower/LeadTimeBars'
 import { ProjectStrip } from '@/components/tower/ProjectStrip'
 import { VarBreakdown } from '@/components/tower/VarBreakdown'
-import { StockMix } from '@/components/tower/StockMix'
 import { SlowRoutesChart } from '@/components/tower/SlowRoutesChart'
 import { TrucksToday } from '@/components/tower/TrucksToday'
-import { FefoMatrix } from '@/components/tower/FefoMatrix'
+import { FefoRack } from '@/components/tower/FefoRack'
 import { AdvisorList } from '@/components/tower/AdvisorList'
 import { GateInLog } from '@/components/tower/GateInLog'
 import { PanelBoundary } from '@/components/tower/PanelBoundary'
@@ -32,16 +32,16 @@ export const metadata: Metadata = {
 
 type SP = Promise<Record<string, string | string[] | undefined>>
 
-function Rupiah({ n, size = 'xl', testId }: { n: number; size?: 'xl' | 'lg'; testId?: string }) {
+function Rupiah({ n, testId }: { n: number; testId?: string }) {
   const p = rupiahParts(n)
-  return <BigNumber testId={testId} size={size} prefix={`${p.sign}${p.prefix}`} value={p.value} unit={p.unit || undefined} />
+  return <BigNumber testId={testId} dataRp={n} prefix={`${p.sign}${p.prefix}`} value={p.value} unit={p.unit || undefined} />
 }
 
 function Header({ children }: { children?: React.ReactNode }) {
   return (
-    <header className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-      <h1 className="text-[34px] leading-[1.05] tracking-[-0.025em] md:text-[40px]">
-        <span className="block font-light text-neutral-400">Control Tower</span>
+    <header className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+      <h1 className="text-[28px] leading-8 tracking-[-0.01em] md:text-[32px] md:leading-10">
+        <span className="block text-[14px] leading-5 font-medium tracking-normal text-ink-2">Control Tower</span>
         <span className="block font-medium text-ink">Gudang Dingin Jawa Timur</span>
       </h1>
       {children}
@@ -71,22 +71,27 @@ function Dashboard({ d, demo }: { d: TowerData; demo: boolean }) {
         title="Value at Risk"
         value={<Rupiah n={kpi.valueAtRisk} testId="kpi-var" />}
         aside={<Tag>{kpi.batchesAtRisk} batch</Tag>}
-        explain="Value at Risk — nilai stok merah + hitam yang terancam rugi"
+        explain="Nilai stok Kritis + Expired yang terancam jadi rugi."
+        info={(
+          <InfoPopover label="Penjelasan: Value at Risk" title="Apa itu Value at Risk?">
+            <p>Jumlah nilai (jumlah karton × harga pokok) semua batch Kritis (1–30 hari lagi) dan Expired/rusak.</p>
+            <p>Stok adalah potret hari ini, jadi angka ini tidak punya pembanding periode lalu. Lebih rendah lebih baik.</p>
+          </InfoPopover>
+        )}
       >
-        <p className="mt-4 text-[13px] text-neutral-600">
-          Nilai waspada (kuning): <span className="font-medium text-ink tabular-nums">{formatRupiah(kpi.nilaiWaspada)}</span>
-          <span className="tabular-nums"> · {kpi.batchesWaspada} batch</span>
+        <p className="mt-1 text-[13px] text-ink-2">
+          Nilai waspada (31–90 hari): <span className="font-medium text-ink tabular-nums">{formatRupiah(kpi.nilaiWaspada)}</span>
+          <span className="text-muted tabular-nums"> · {kpi.batchesWaspada} batch</span>
         </p>
-        <StockMix batches={d.fefo.flatMap((w) => w.batches)} />
         <VarBreakdown fefo={d.fefo} />
-        <div className="mt-auto grid grid-cols-2 gap-4 border-t border-black/[0.07] pt-5 max-xl:mt-6">
+        <div className="mt-5 grid grid-cols-2 gap-4 border-t border-hairline pt-4">
           <KpiStat
             label="Akurasi stok" value={formatPct(kpi.stockAccuracy)} change={accChange} testId="kpi-akurasi"
-            explain="1 − selisih hitung fisik ÷ stok sistem"
+            explain="1 − selisih hitung fisik ÷ stok sistem. Lebih tinggi lebih baik."
           />
           <KpiStat
-            label="Rusak/Retur" value={formatPct(kpi.damageReturnRate)} change={dmgChange} testId="kpi-retur"
-            explain="karton rusak + retur ÷ karton diterima"
+            label="Rusak/retur" value={formatPct(kpi.damageReturnRate)} change={dmgChange} testId="kpi-retur"
+            explain="Karton rusak + retur ÷ karton diterima. Lebih rendah lebih baik."
           />
         </div>
       </KpiCard>
@@ -95,23 +100,28 @@ function Dashboard({ d, demo }: { d: TowerData; demo: boolean }) {
       <KpiCard
         id="lead-time"
         className="md:order-3 md:col-span-2 xl:order-none xl:col-span-6"
-        title="Lead Time Pabrik → Gudang"
-        headerRight={<span className="text-[13px] text-neutral-500 tabular-nums">{periodLabel}</span>}
+        title="Lead time pabrik → gudang"
+        headerRight={<span className="pt-0.5 text-[13px] whitespace-nowrap text-muted tabular-nums">{periodLabel}</span>}
         value={kpi.leadTimeTrips
           ? <BigNumber testId="kpi-leadtime" value={formatDecimal(kpi.avgLeadTimeHours)} unit={`jam · target ${formatDecimal(kpi.targetLeadTimeHours)} jam`} />
           : <BigNumber testId="kpi-leadtime" value="—" />}
         change={ltChange}
-        explain={`Rata-rata durasi berangkat → tiba dari ${kpi.leadTimeTrips} perjalanan, dibanding target rute`}
+        explain={`Rata-rata durasi berangkat → tiba dari ${kpi.leadTimeTrips} perjalanan. Lebih rendah lebih baik.`}
+        info={(
+          <InfoPopover label="Penjelasan: Lead time" title="Apa itu lead time?">
+            <p>Lama perjalanan truk dari pabrik sampai tiba di gudang, dalam jam. Target berbeda per rute menurut jaraknya.</p>
+            <p>Batang = rata-rata per hari kedatangan. Garis putus-putus = target rata-rata.</p>
+          </InfoPopover>
+        )}
       >
         <div className="mt-4">
           <LeadTimeBars data={d.leadTimeDaily} targetHours={kpi.targetLeadTimeHours} />
         </div>
-        <div className="mt-5 border-t border-black/[0.07] pt-5">
-          <div className="mb-4 flex items-center justify-between gap-3">
-            <CardTitle as="h3">5 Rute Paling Lambat</CardTitle>
-            <span className="text-[13px] text-neutral-500">vs target</span>
+        <div className="mt-5 border-t border-hairline pt-4">
+          <PanelHead as="h3" title="5 rute paling lambat" right={<span className="pt-0.5 text-[13px] text-muted">selisih vs target</span>} />
+          <div className="mt-3">
+            <SlowRoutesChart routes={d.slowRoutes} />
           </div>
-          <SlowRoutesChart routes={d.slowRoutes} />
         </div>
       </KpiCard>
 
@@ -121,17 +131,23 @@ function Dashboard({ d, demo }: { d: TowerData; demo: boolean }) {
         <KpiCard
           id="demurrage"
           className="flex-1"
-          title="Hemat Demurrage"
-          value={<Rupiah n={kpi.demurrage.rupiah} size="lg" testId="kpi-demurrage" />}
+          title="Hemat demurrage"
+          value={<Rupiah n={kpi.demurrage.rupiah} testId="kpi-demurrage" />}
           change={demChange}
           aside={<Tag>{kpi.demurrage.trucks} truk</Tag>}
-          explain="Biaya truk menginap yang dicegah: truk ditolak saat kuota 2/hari penuh, bukan datang lalu menunggu"
+          explain="Biaya truk menginap yang dicegah karena truk ke-3 ditolak, bukan datang lalu menunggu."
+          info={(
+            <InfoPopover label="Penjelasan: Demurrage" title="Apa itu demurrage?" align="end">
+              <p>Demurrage = biaya truk yang harus menginap karena belum bisa bongkar.</p>
+              <p>Angka utama dihitung dari riwayat penolakan 30 hari (seed bersama): truk unik × biaya per malam.</p>
+            </InfoPopover>
+          )}
         >
-          <p className="mt-auto pt-4 text-[12px] text-neutral-500">
+          <p className="mt-2 text-[12px] text-muted">
             Asumsi {formatRupiah(DEMURRAGE_COST_PER_NIGHT)}/truk/malam
           </p>
           {demo ? (
-            <p data-testid="demurrage-session" className="mt-2 rounded-[14px] bg-card px-3 py-2 text-[12px] leading-snug text-neutral-600">
+            <p data-testid="demurrage-session" className="mt-auto border-t border-hairline pt-3 text-[12px] leading-4 text-ink-2 max-xl:mt-4">
               {kpi.demurrageSession.trucks > 0
                 ? <>Di sesi demo Anda: <span className="font-medium text-ink tabular-nums">{kpi.demurrageSession.trucks} truk · {formatRupiah(kpi.demurrageSession.rupiah)}</span> (tidak dihitung di angka utama)</>
                 : 'Di sesi demo Anda: belum ada truk yang ditolak.'}
@@ -140,13 +156,13 @@ function Dashboard({ d, demo }: { d: TowerData; demo: boolean }) {
         </KpiCard>
       </div>
 
-      <PanelBoundary title="Matriks FEFO per Gudang × Batch" className={FEFO_CLS}>
-        <FefoMatrix fefo={d.fefo} className={FEFO_CLS} />
+      <PanelBoundary title="Matriks FEFO per gudang" className={FEFO_CLS}>
+        <FefoRack fefo={d.fefo} className={FEFO_CLS} />
       </PanelBoundary>
-      <PanelBoundary title="Advisor: Aksi Teratas" className={ADVISOR_CLS}>
+      <PanelBoundary title="Advisor: aksi teratas" className={ADVISOR_CLS}>
         <AdvisorList advice={d.advice} warehouses={d.warehouses} className={ADVISOR_CLS} />
       </PanelBoundary>
-      <PanelBoundary title="Log Gate-In" className={GATE_CLS}>
+      <PanelBoundary title="Log gate-in" className={GATE_CLS}>
         <GateInLog rows={d.gateLog} today={d.today} className={GATE_CLS} />
       </PanelBoundary>
     </div>
@@ -164,7 +180,7 @@ async function Tower({ searchParams }: { searchParams: SP }) {
       <Header>
         <Filters filters={d.filters} warehouses={d.warehouses} today={today} />
       </Header>
-      <div className="mt-7">
+      <div className="mt-6">
         <Dashboard d={d} demo={process.env.DEMO_MODE === 'true'} />
       </div>
     </>
@@ -172,19 +188,19 @@ async function Tower({ searchParams }: { searchParams: SP }) {
 }
 
 function TowerSkeleton() {
-  const block = 'animate-pulse rounded-card bg-card-soft'
+  const block = 'animate-pulse rounded-panel bg-card'
   return (
     <div aria-busy="true" aria-label="Memuat dasbor">
       <Header>
         <div className="flex gap-2">
-          {[176, 196, 190].map((w) => <div key={w} className="h-11 animate-pulse rounded-full bg-card-soft" style={{ width: w }} />)}
+          {[176, 196, 190].map((w) => <div key={w} className="h-9 animate-pulse rounded-control bg-card" style={{ width: w }} />)}
         </div>
       </Header>
-      <div className="mt-7 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-12">
+      <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-12">
         <div className={`${block} h-[560px] xl:col-span-3`} />
         <div className={`${block} h-[560px] md:order-3 md:col-span-2 xl:order-none xl:col-span-6`} />
         <div className={`${block} h-[560px] md:order-2 xl:order-none xl:col-span-3`} />
-        <div className={`${block} h-[640px] ${FEFO_CLS}`} />
+        <div className={`${block} h-[880px] ${FEFO_CLS}`} />
         <div className={`${block} h-[300px] ${ADVISOR_CLS}`} />
         <div className={`${block} h-[520px] ${GATE_CLS}`} />
       </div>
@@ -194,11 +210,11 @@ function TowerSkeleton() {
 
 export default function ControlTowerPage({ searchParams }: { searchParams: SP }) {
   return (
-    <div className="mx-auto w-full max-w-[1680px] px-3 pb-4 md:px-4">
+    <div className="mx-auto w-full max-w-[1680px] px-3 pb-6 md:px-4">
       <ProjectStrip />
-      <div className="flex min-h-[calc(100dvh-3.5rem)] rounded-[32px] bg-card">
+      <div className="flex min-h-[calc(100dvh-3.5rem)]">
         <Rail />
-        <main className="min-w-0 flex-1 px-4 py-6 md:px-7 md:py-7">
+        <main className="min-w-0 flex-1 px-1 py-4 md:py-6 md:pr-3 md:pl-5">
           <Suspense fallback={<TowerSkeleton />}>
             <Tower searchParams={searchParams} />
           </Suspense>

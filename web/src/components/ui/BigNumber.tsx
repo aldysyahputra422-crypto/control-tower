@@ -1,22 +1,21 @@
 import type { ReactNode } from 'react'
 
-type Size = 'xl' | 'lg' | 'md'
+type Size = 'key' | 'row'
 const SIZE: Record<Size, { num: string; aff: string }> = {
-  xl: { num: 'text-[44px] leading-none tracking-[-0.03em]', aff: 'text-[17px]' },
-  lg: { num: 'text-[36px] leading-none tracking-[-0.03em]', aff: 'text-[15px]' },
-  md: { num: 'text-[28px] leading-none tracking-[-0.02em]', aff: 'text-[13px]' },
+  key: { num: 'text-[28px] leading-8 tracking-[-0.01em]', aff: 'text-[16px]' },
+  row: { num: 'text-[20px] leading-7', aff: 'text-[13px]' },
 }
 
-/** Angka besar ketebalan ringan, tabular; awalan/satuan kecil abu. */
-export function BigNumber({ value, prefix, unit, size = 'xl', testId }: {
-  value: ReactNode; prefix?: string; unit?: string; size?: Size; testId?: string
+/** Angka utama: 500, tabular. "Rp" dan satuan sama tebal, lebih kecil dan lebih redup. */
+export function BigNumber({ value, prefix, unit, size = 'key', testId, dataRp }: {
+  value: ReactNode; prefix?: string; unit?: string; size?: Size; testId?: string; dataRp?: number
 }) {
   const s = SIZE[size]
   return (
-    <p data-testid={testId} className="flex items-baseline gap-1 font-light text-ink tabular-nums">
-      {prefix ? <span className={`${s.aff} font-normal text-neutral-500`}>{prefix}</span> : null}
+    <p data-testid={testId} data-rp={dataRp} className="flex items-baseline gap-1 font-medium whitespace-nowrap text-ink tabular-nums">
+      {prefix ? <><span className={`${s.aff} text-muted`}>{prefix}</span>{' '}</> : null}
       <span className={s.num}>{value}</span>
-      {unit ? <span className={`${s.aff} font-normal text-neutral-500`}>{unit}</span> : null}
+      {unit ? <>{' '}<span className={`${s.aff} text-muted`}>{unit}</span></> : null}
     </p>
   )
 }

@@ -2,18 +2,21 @@
 import type { AdviceKind } from '@/lib/domain/advisor'
 import { WAREHOUSE_ORDER } from '@/lib/domain/constants'
 import type { FefoStatus } from '@/lib/domain/fefo'
+import { zoneInRange } from '@/lib/domain/kpi'
 import { formatRupiah } from '@/lib/format'
 
-export type Shape = 'circle' | 'triangle' | 'diamond' | 'square'
-
-/** §7.1 + §10.5: warna tidak pernah sendirian — selalu kata, bentuk, aturan, tindakan. */
-export const FEFO_META: Record<FefoStatus, { word: string; shape: Shape; rule: string; action: string }> = {
-  hijau: { word: 'Aman', shape: 'circle', rule: '> 90 hari', action: 'Kirim normal' },
-  kuning: { word: 'Waspada', shape: 'triangle', rule: '31–90 hari', action: 'Keluarkan lebih dulu (FEFO)' },
-  merah: { word: 'Kritis', shape: 'diamond', rule: '1–30 hari', action: 'Mutasi/clearance' },
-  hitam: { word: 'Expired/Karantina', shape: 'square', rule: '0 hari / rusak', action: 'Blokir, jangan dikirim' },
+/**
+ * §7.1 + §10.5: warna tidak pernah sendirian. Tiap pita FEFO punya kata, aturan, dan tindakan;
+ * di rak, posisi (kiri = mendesak) dan arsiran Expired ikut membawa arti. Tidak ada glyph bentuk.
+ */
+export const FEFO_META: Record<FefoStatus, { word: string; rule: string; action: string; count: string }> = {
+  hitam: { word: 'Expired', rule: '≤ 0 hari atau rusak', action: 'Blokir, karantina', count: 'batch expired' },
+  merah: { word: 'Kritis', rule: '1–30 hari lagi', action: 'Mutasi atau clearance', count: 'batch kritis' },
+  kuning: { word: 'Waspada', rule: '31–90 hari lagi', action: 'Keluarkan lebih dulu', count: 'batch waspada' },
+  hijau: { word: 'Aman', rule: 'lebih dari 90 hari', action: 'Kirim normal', count: 'batch aman' },
 }
 
+/** Kiri → kanan di rak: paling mendesak dulu. */
 export const FEFO_ORDER: readonly FefoStatus[] = ['hitam', 'merah', 'kuning', 'hijau']
 
 type BatchLike = {
@@ -26,10 +29,22 @@ export function batchWord(b: Pick<BatchLike, 'status' | 'damaged'>): string {
   return b.damaged ? 'Karantina' : 'Expired'
 }
 
-/** Isi kotak: sisa hari; kedaluwarsa = '0'; rusak = 'Rusak'. */
-export function batchBoxText(b: Pick<BatchLike, 'daysLeft' | 'damaged'>): string {
-  if (b.damaged) return 'Rusak'
-  return String(Math.max(0, b.daysLeft))
+/**
+ * Stempel "hari lagi" (signature dasbor): angka sisa hari dalam kotak bergaris tinta status,
+ * seperti cap EXP di karton. Kedaluwarsa = 'EXP', rusak = 'Rusak'.
+ */
+export function daysLeftStamp(b: Pick<BatchLike, 'daysLeft' | 'damaged'>): { figure: string; unit: string; short: string } {
+  if (b.damaged) return { figure: 'Rusak', unit: 'karantina', short: 'karantina' }
+  if (b.daysLeft > 0) return { figure: String(b.daysLeft), unit: 'hari lagi', short: 'hari' }
+  if (b.daysLeft === 0) return { figure: 'EXP', unit: 'hari ini', short: 'hari ini' }
+  return { figure: 'EXP', unit: `${-b.daysLeft} hari lalu`, short: `${-b.daysLeft} hr lalu` }
+}
+
+/** Label status singkat di callout: 'Kritis · 2 hari lagi', 'Expired · 5 hari lalu', 'Karantina · rusak'. */
+export function batchTag(b: Pick<BatchLike, 'status' | 'daysLeft' | 'damaged'>): string {
+  if (b.damaged) return `${batchWord(b)} · rusak`
+  const s = daysLeftStamp(b)
+  return `${batchWord(b)} · ${s.figure === 'EXP' ? s.unit : `${s.figure} ${s.unit}`}`
 }
 
 /** Sisa umur dalam kalimat ("sisa 18 hari", "sisa 0 hari (kedaluwarsa 5 hari lalu)", "rusak"). */
@@ -59,6 +74,15 @@ export function zoneTarget(zone: ZoneName): string {
 }
 
 export const TEMP_WORD = { normal: 'Normal', menyimpang: 'Menyimpang' } as const
+
+const DEVIATION = 'di luar target lebih dari 30 menit dalam 24 jam terakhir'
+
+/** Keterangan di bawah zona yang Menyimpang; null bila Normal. */
+export function tempNote(z: { zone: ZoneName; currentC: number | null; status: 'normal' | 'menyimpang' }): string | null {
+  if (z.status !== 'menyimpang') return null
+  if (z.currentC === null || !Number.isFinite(z.currentC)) return DEVIATION
+  return `${DEVIATION}; saat ini ${zoneInRange(z.zone, z.currentC) ? 'sudah dalam target' : 'masih di luar target'}`
+}
 
 export function zoneLine(z: { zone: ZoneName; currentC: number | null; status: 'normal' | 'menyimpang' }): string {
   return `${ZONE_LABEL[z.zone]} ${formatCelsius(z.currentC)} · ${TEMP_WORD[z.status]}`

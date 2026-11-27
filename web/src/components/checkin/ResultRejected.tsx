@@ -17,7 +17,7 @@ export function ResultRejected({
 }) {
   return (
     <div className="flex flex-col gap-3">
-      <section aria-labelledby="hasil-title" className="rounded-card bg-card p-5 ring-1 ring-inset ring-merah/35">
+      <section aria-labelledby="hasil-title" className="rounded-panel bg-card p-5 ring-1 ring-inset ring-merah/35">
                 <h2 id="hasil-title" className="flex items-center gap-2 text-[13px] font-semibold tracking-[0.08em] text-merah">
           <span aria-hidden className="size-2 rounded-full bg-merah" />
           DITOLAK · KUOTA PENUH (2/2)
@@ -30,7 +30,7 @@ export function ResultRejected({
         </p>
       </section>
 
-      <section aria-labelledby="alt-title" className="rounded-card bg-card p-5">
+      <section aria-labelledby="alt-title" className="rounded-panel bg-card p-5">
         <CardTitle id="alt-title">Slot yang masih kosong</CardTitle>
         {alternatives.length === 0 ? (
           <p className="mt-3 text-[15px] text-neutral-600">

@@ -1,4 +1,4 @@
-import { formatDecimal } from './format'
+import { formatPct, formatPoints } from './format'
 
 export type ChangeBadge = { text: string; direction: 'up' | 'down' | 'flat'; tone: 'good' | 'bad' | 'neutral' }
 
@@ -18,9 +18,10 @@ export function changeBadge(
     if (prev === 0) return null
     delta = (cur / prev - 1) * 100
   }
-  const text = formatDecimal(Math.abs(delta))
-  if (text === '0') return { text: 'tetap', direction: 'flat', tone: 'neutral' }
+  // satu format persen/poin (1 desimal) — sama dengan formatPct/formatPoints
+  const text = opts.mode === 'points' ? formatPoints(Math.abs(delta) / 100) : formatPct(Math.abs(delta) / 100)
+  if (text.startsWith('0,0')) return { text: 'tetap', direction: 'flat', tone: 'neutral' }
   const direction = delta > 0 ? 'up' : 'down'
   const tone = opts.better === 'none' ? 'neutral' : direction === opts.better ? 'good' : 'bad'
-  return { text: opts.mode === 'points' ? `${text} poin` : `${text}%`, direction, tone }
+  return { text: text.replace(/^\+/, ''), direction, tone }
 }

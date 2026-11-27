@@ -21,7 +21,7 @@ export function ResultAccepted({
   ]
   return (
     <div className="flex flex-col gap-3">
-      <section aria-labelledby="hasil-title" className="rounded-card bg-card p-5 ring-1 ring-inset ring-hijau/35">
+      <section aria-labelledby="hasil-title" className="rounded-panel bg-card p-5 ring-1 ring-inset ring-hijau/35">
                 <div className="flex items-center justify-between gap-3">
           <h2 id="hasil-title" className="flex items-center gap-2 text-[13px] font-semibold tracking-[0.08em] text-hijau">
             <span aria-hidden className="size-2 rounded-full bg-hijau" />

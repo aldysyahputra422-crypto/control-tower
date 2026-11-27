@@ -225,7 +225,7 @@ export function CheckinForm({
         )}
 
         <form noValidate onSubmit={submit} className="flex flex-col gap-3" aria-label="Formulir check-in">
-          <section aria-labelledby="sec-sopir" className="rounded-card bg-card p-5">
+          <section aria-labelledby="sec-sopir" className="rounded-panel bg-card p-5">
             <CardTitle id="sec-sopir">Sopir &amp; truk</CardTitle>
             <div className="mt-5 flex flex-col gap-4">
               <Field name="driverName" label="Nama sopir" error={errors.driverName}>
@@ -246,7 +246,7 @@ export function CheckinForm({
             </div>
           </section>
 
-          <section aria-labelledby="sec-tujuan" className="rounded-card bg-card p-5">
+          <section aria-labelledby="sec-tujuan" className="rounded-panel bg-card p-5">
             <CardTitle id="sec-tujuan">Tujuan bongkar</CardTitle>
             <div className="mt-5 flex flex-col gap-4">
               <Field name="warehouseCode" label="Gudang tujuan" error={errors.warehouseCode}>
@@ -279,7 +279,7 @@ export function CheckinForm({
             </div>
           </section>
 
-          <section aria-labelledby="sec-dok" className="rounded-card bg-card p-5">
+          <section aria-labelledby="sec-dok" className="rounded-panel bg-card p-5">
             <CardTitle id="sec-dok">Surat jalan &amp; foto</CardTitle>
             <div className="mt-5 flex flex-col gap-5">
               <Field
@@ -323,7 +323,7 @@ export function CheckinForm({
 function DemoCodes({ codes, selected, onPick }: { codes: DemoCode[] | null; selected: string; onPick: (c: DemoCode) => void }) {
   return (
     <div>
-      <section aria-labelledby="demo-title" className="rounded-card bg-card p-5">
+      <section aria-labelledby="demo-title" className="rounded-panel bg-card p-5">
         <div className="flex items-baseline justify-between gap-3">
           <CardTitle id="demo-title">Coba kode ini</CardTitle>
           <span className="text-[13px] text-neutral-500">Mode demo</span>

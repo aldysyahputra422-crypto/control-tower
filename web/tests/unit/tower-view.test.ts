@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
-  FEFO_META, ADVICE_KIND, BOOKING_STATUS, WA_STATUS, batchAriaLabel, batchBoxText, batchWord, formatCelsius,
-  nextActions, splitGateLog, zoneLine, zoneTarget,
+  FEFO_META, ADVICE_KIND, BOOKING_STATUS, WA_STATUS, batchAriaLabel, batchTag, batchWord, daysLeftStamp, formatCelsius,
+  nextActions, splitGateLog, tempNote, zoneLine, zoneTarget,
 } from '@/lib/tower-view'
 
 const b = (over: Partial<Parameters<typeof batchAriaLabel>[0]> = {}) => ({
@@ -10,27 +10,38 @@ const b = (over: Partial<Parameters<typeof batchAriaLabel>[0]> = {}) => ({
 })
 
 describe('FEFO_META', () => {
-  it('kata, bentuk, aturan, dan tindakan per status', () => {
-    expect(FEFO_META.hijau).toMatchObject({ word: 'Aman', shape: 'circle', rule: '> 90 hari', action: 'Kirim normal' })
-    expect(FEFO_META.kuning).toMatchObject({ word: 'Waspada', shape: 'triangle', rule: '31–90 hari', action: 'Keluarkan lebih dulu (FEFO)' })
-    expect(FEFO_META.merah).toMatchObject({ word: 'Kritis', shape: 'diamond', rule: '1–30 hari', action: 'Mutasi/clearance' })
-    expect(FEFO_META.hitam).toMatchObject({ word: 'Expired/Karantina', shape: 'square', rule: '0 hari / rusak', action: 'Blokir, jangan dikirim' })
+  it('kata, aturan, dan tindakan per pita (tanpa bentuk glyph; posisi + kata + arsiran membawa arti)', () => {
+    expect(FEFO_META.hijau).toEqual({ word: 'Aman', rule: 'lebih dari 90 hari', action: 'Kirim normal', count: 'batch aman' })
+    expect(FEFO_META.kuning).toEqual({ word: 'Waspada', rule: '31–90 hari lagi', action: 'Keluarkan lebih dulu', count: 'batch waspada' })
+    expect(FEFO_META.merah).toEqual({ word: 'Kritis', rule: '1–30 hari lagi', action: 'Mutasi atau clearance', count: 'batch kritis' })
+    expect(FEFO_META.hitam).toEqual({ word: 'Expired', rule: '≤ 0 hari atau rusak', action: 'Blokir, karantina', count: 'batch expired' })
   })
 })
 
-describe('kotak batch', () => {
-  it('angka sisa hari; hitam kedaluwarsa = 0; rusak = Rusak', () => {
-    expect(batchBoxText(b())).toBe('18')
-    expect(batchBoxText(b({ status: 'hitam', daysLeft: -5 }))).toBe('0')
-    expect(batchBoxText(b({ status: 'hitam', daysLeft: 40, damaged: true }))).toBe('Rusak')
+describe('stempel "hari lagi"', () => {
+  it('angka sisa hari + satuan; kedaluwarsa = EXP; rusak = Rusak', () => {
+    expect(daysLeftStamp(b({ daysLeft: 2 }))).toEqual({ figure: '2', unit: 'hari lagi', short: 'hari' })
+    expect(daysLeftStamp(b({ daysLeft: 1 }))).toEqual({ figure: '1', unit: 'hari lagi', short: 'hari' })
+    expect(daysLeftStamp(b({ status: 'hitam', daysLeft: 0 }))).toEqual({ figure: 'EXP', unit: 'hari ini', short: 'hari ini' })
+    expect(daysLeftStamp(b({ status: 'hitam', daysLeft: -5 }))).toEqual({ figure: 'EXP', unit: '5 hari lalu', short: '5 hr lalu' })
+    expect(daysLeftStamp(b({ status: 'hitam', daysLeft: 40, damaged: true }))).toEqual({ figure: 'Rusak', unit: 'karantina', short: 'karantina' })
   })
+  it('label status singkat untuk callout', () => {
+    expect(batchTag(b({ daysLeft: 2 }))).toBe('Kritis · 2 hari lagi')
+    expect(batchTag(b({ status: 'hijau', daysLeft: 120 }))).toBe('Aman · 120 hari lagi')
+    expect(batchTag(b({ status: 'hitam', daysLeft: -5 }))).toBe('Expired · 5 hari lalu')
+    expect(batchTag(b({ status: 'hitam', daysLeft: 40, damaged: true }))).toBe('Karantina · rusak')
+  })
+})
+
+describe('balok batch', () => {
   it('kata status per batch membedakan Expired dan Karantina', () => {
     expect(batchWord(b())).toBe('Kritis')
     expect(batchWord(b({ status: 'hitam', daysLeft: 0 }))).toBe('Expired')
     expect(batchWord(b({ status: 'hitam', daysLeft: 40, damaged: true }))).toBe('Karantina')
   })
   it('aria-label lengkap', () => {
-    expect(batchAriaLabel(b())).toBe('Batch B-0412, Yoghurt Stroberi 200 ml, 120 karton, sisa 18 hari, Kritis, Rp 18 jt')
+    expect(batchAriaLabel(b())).toBe('Batch B-0412, Yoghurt Stroberi 200 ml, 120 karton, sisa 18 hari, Kritis, Rp 18,0 jt')
     expect(batchAriaLabel(b({ status: 'hitam', daysLeft: -5, valueRp: 6_912_000 })))
       .toBe('Batch B-0412, Yoghurt Stroberi 200 ml, 120 karton, sisa 0 hari (kedaluwarsa 5 hari lalu), Expired, Rp 6,9 jt')
     expect(batchAriaLabel(b({ status: 'hitam', daysLeft: 0 }))).toContain('sisa 0 hari (kedaluwarsa hari ini), Expired')
@@ -50,6 +61,15 @@ describe('suhu', () => {
     expect(zoneTarget('frozen')).toBe('target ≤ −18 °C')
     expect(zoneLine({ zone: 'chilled', currentC: 4.2, status: 'normal' })).toBe('Chilled 4,2 °C · Normal')
     expect(zoneLine({ zone: 'frozen', currentC: -15.8, status: 'menyimpang' })).toBe('Frozen −15,8 °C · Menyimpang')
+  })
+  it('catatan zona menyimpang: bedakan "masih di luar target" dan "sekarang sudah dalam target"', () => {
+    expect(tempNote({ zone: 'frozen', currentC: -20.8, status: 'menyimpang' }))
+      .toBe('di luar target lebih dari 30 menit dalam 24 jam terakhir; saat ini sudah dalam target')
+    expect(tempNote({ zone: 'frozen', currentC: -15.8, status: 'menyimpang' }))
+      .toBe('di luar target lebih dari 30 menit dalam 24 jam terakhir; saat ini masih di luar target')
+    expect(tempNote({ zone: 'chilled', currentC: null, status: 'menyimpang' }))
+      .toBe('di luar target lebih dari 30 menit dalam 24 jam terakhir')
+    expect(tempNote({ zone: 'chilled', currentC: 4.2, status: 'normal' })).toBeNull()
   })
 })
 

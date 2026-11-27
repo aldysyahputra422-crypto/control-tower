@@ -3,14 +3,18 @@ import { formatDecimal, formatPct } from '@/lib/format'
 
 type Route = { routeId: string; label: string; avgHours: number; targetHours: number; delayPct: number; trips: number }
 
-const INK = '#1C1C1E'
-const MERAH = '#D64545'
-const TRACK = '#E6E6EA'
+const INK = '#16181B'
+const LATE = 'rgba(22,24,27,0.35)'
+const EARLY = 'rgba(22,24,27,0.12)'
+const TRACK = '#EEF0F2'
 
-/** Batang horizontal membulat: label kiri, keterlambatan kanan. Merah hanya untuk yang terburuk bila > 20%. */
+/**
+ * Batang horizontal bersudut: label kiri, keterlambatan kanan. Tanpa warna status (warna status hanya di FEFO):
+ * melewati ambang = tinta penuh, terlambat = tinta 35%, tepat waktu = tinta 12%.
+ */
 export function SlowRoutesChart({ routes }: { routes: Route[] }) {
   if (routes.length === 0) {
-    return <p className="py-6 text-[13px] text-neutral-500">Belum ada perjalanan selesai di rentang ini.</p>
+    return <p className="py-6 text-[13px] text-muted">Belum ada perjalanan selesai di rentang ini.</p>
   }
   const scale = Math.max(LATE_ROUTE_THRESHOLD, ...routes.map((r) => r.delayPct))
   const late = routes.filter((r) => r.delayPct > 0)
@@ -25,16 +29,17 @@ export function SlowRoutesChart({ routes }: { routes: Route[] }) {
         {routes.map((r, i) => {
           const worst = i === 0 && r.delayPct > LATE_ROUTE_THRESHOLD
           const frac = Math.max(0, r.delayPct) / scale
-          const color = r.delayPct <= 0 ? '#B9B9C0' : worst ? MERAH : INK
+          const over = r.delayPct > LATE_ROUTE_THRESHOLD
+          const color = r.delayPct <= 0 ? EARLY : over ? INK : LATE
           return (
-            <li key={r.routeId} className="grid grid-cols-[minmax(0,1fr)_minmax(72px,1.1fr)_3.25rem] items-center gap-3">
+            <li key={r.routeId} className="grid grid-cols-[minmax(0,1fr)_minmax(72px,1.1fr)_4rem] items-center gap-3">
               <span className="truncate text-[13px] text-ink" title={r.label}>{r.label}</span>
-              <svg className="h-2.5 w-full" aria-hidden>
-                <rect x="0" y="0" width="100%" height="10" rx="5" fill={TRACK} />
-                <rect x="0" y="0" width={`${Math.max(frac * 100, 8)}%`} height="10" rx="5" fill={color} />
+              <svg className="h-2 w-full" aria-hidden>
+                <rect x="0" y="0" width="100%" height="8" fill={TRACK} />
+                <rect x="0" y="0" width={`${Math.max(frac * 100, 3)}%`} height="8" fill={color} />
               </svg>
-              <span className={`text-right text-[13px] font-medium tabular-nums ${worst ? 'text-merah' : r.delayPct <= 0 ? 'text-neutral-500' : 'text-ink'}`}>
-                {formatPct(r.delayPct, { signed: true, digits: 0 })}
+              <span className={`text-right text-[13px] tabular-nums ${worst ? 'font-medium text-ink' : r.delayPct <= 0 ? 'text-muted' : 'text-ink-2'}`}>
+                {formatPct(r.delayPct, { signed: true })}
               </span>
             </li>
           )

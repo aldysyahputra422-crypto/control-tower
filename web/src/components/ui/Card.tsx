@@ -1,12 +1,11 @@
 import type { HTMLAttributes, ReactNode } from 'react'
 
-type Props = { children: ReactNode; className?: string; tone?: 'white' | 'soft' } & HTMLAttributes<HTMLElement>
+type Props = { children: ReactNode; className?: string } & HTMLAttributes<HTMLElement>
 
-/** Kartu radius 24px tanpa bayangan. `soft` = abu lembut untuk dipakai di dalam bingkai putih. */
-export function Card({ children, className = '', tone = 'white', ...rest }: Props) {
-  const bg = tone === 'soft' ? 'bg-card-soft' : 'bg-card'
+/** Panel putih radius 20 di atas latar halaman; satu tingkat saja (tidak ada kartu di dalam kartu). */
+export function Card({ children, className = '', ...rest }: Props) {
   return (
-    <section {...rest} className={`rounded-card ${bg} p-5 ${className}`}>
+    <section {...rest} className={`rounded-panel bg-card p-5 shadow-[0_1px_2px_rgb(0_0_0/0.04)] md:p-6 ${className}`}>
       {children}
     </section>
   )

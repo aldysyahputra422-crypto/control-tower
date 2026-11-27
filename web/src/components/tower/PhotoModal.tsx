@@ -31,20 +31,20 @@ export function PhotoModal({ photo, onClose }: { photo: PhotoTarget | null; onCl
       aria-labelledby="photo-modal-title"
       onClose={onClose}
       onClick={(e) => { if (e.target === e.currentTarget) ref.current?.close() }}
-      className="m-auto w-[min(880px,calc(100vw-32px))] rounded-[24px] bg-card p-0 text-ink backdrop:bg-black/50"
+      className="m-auto w-[min(880px,calc(100vw-32px))] rounded-panel bg-card p-0 text-ink backdrop:bg-black/50"
     >
       {photo ? (
         <div className="p-5 md:p-6">
           <div className="flex items-start justify-between gap-4">
             <div className="min-w-0">
               <h2 id="photo-modal-title" className="text-[18px] font-medium">Foto truk {photo.plate}</h2>
-              <p className="mt-0.5 text-[13px] text-neutral-500">{photo.caption}</p>
+              <p className="mt-0.5 text-[13px] text-muted">{photo.caption}</p>
             </div>
             <button
               type="button"
               autoFocus
               onClick={() => ref.current?.close()}
-              className="inline-flex h-9 shrink-0 items-center rounded-full px-3 text-[13px] font-medium text-neutral-600 ring-1 ring-black/10 ring-inset hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+              className="inline-flex h-8 shrink-0 items-center rounded-control px-3 text-[13px] font-medium text-ink-2 ring-1 ring-hairline-strong ring-inset transition-colors hover:bg-raised hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
             >
               Tutup
             </button>
@@ -55,9 +55,9 @@ export function PhotoModal({ photo, onClose }: { photo: PhotoTarget | null; onCl
               <img
                 src={src(photo.truckKey)}
                 alt={`Foto truk dan plat nomor ${photo.plate}, ukuran penuh`}
-                className="max-h-[70vh] w-full rounded-[16px] bg-card-soft object-contain"
+                className="max-h-[70vh] w-full rounded-card bg-raised object-contain"
               />
-              <figcaption className="mt-1.5 text-[12px] text-neutral-500">Truk &amp; plat nomor</figcaption>
+              <figcaption className="mt-1.5 text-[12px] text-muted">Truk &amp; plat nomor</figcaption>
             </figure>
             {photo.docKey ? (
               <figure>
@@ -65,9 +65,9 @@ export function PhotoModal({ photo, onClose }: { photo: PhotoTarget | null; onCl
                 <img
                   src={src(photo.docKey)}
                   alt={`Foto dokumen surat jalan truk ${photo.plate}`}
-                  className="max-h-[70vh] w-full rounded-[16px] bg-card-soft object-contain"
+                  className="max-h-[70vh] w-full rounded-card bg-raised object-contain"
                 />
-                <figcaption className="mt-1.5 text-[12px] text-neutral-500">Dokumen surat jalan</figcaption>
+                <figcaption className="mt-1.5 text-[12px] text-muted">Dokumen surat jalan</figcaption>
               </figure>
             ) : null}
           </div>

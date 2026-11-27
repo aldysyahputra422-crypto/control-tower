@@ -50,6 +50,11 @@ describe('advisor: mutasi', () => {
     })
   })
 
+  test('saran mutasi membawa batch-nya (untuk stempel "hari lagi" di Advisor)', () => {
+    const a = buildAdvice(fixtureMutasi())
+    expect(a[0].batch).toEqual({ id: 'B-0412', daysLeft: 18, status: 'merah' })
+  })
+
   test('FEFO: batch lebih awal di X mengurangi surplus dan menentukan m', () => {
     // A-1 (sisa 10 hari, 40 karton) di depan B-2 (sisa 18 hari, 100 karton); demand KJY 5/hari.
     // cumAhead(B-2) = 140; surplus = min(100, 140 − 5×18 = 50) = 50; m = floor(140/5) = 28.

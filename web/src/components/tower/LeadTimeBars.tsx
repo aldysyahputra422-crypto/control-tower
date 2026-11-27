@@ -7,9 +7,10 @@ const H = 200
 const PAD = { left: 30, right: 6, top: 34, bottom: 26 }
 const PLOT_W = W - PAD.left - PAD.right
 const PLOT_H = H - PAD.top - PAD.bottom
-const INK = '#1C1C1E'
-const LIME = '#D4F36B'
-const STUB = '#DCDCE1'
+const INK = '#16181B'
+const BAR = 'rgba(22,24,27,0.2)' // tinta 20%: tanpa lime pada data
+const STUB = 'rgba(22,24,27,0.08)'
+const MUTED = '#737A83'
 
 function niceMax(v: number): number {
   const steps = [2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 24]
@@ -24,8 +25,8 @@ function labelEvery(n: number): number {
 }
 
 /**
- * Batang vertikal membulat (tinta), batang terbaru yang ada datanya disorot lime,
- * garis target putus-putus. SVG murni, diskalakan seragam.
+ * Batang vertikal bersudut tinta 20%, hari terakhir yang ada datanya tinta penuh,
+ * target sebagai garis putus-putus berlabel. SVG murni, diskalakan seragam.
  */
 export function LeadTimeBars({ data, targetHours }: { data: Point[]; targetHours: number }) {
   const n = data.length
@@ -49,11 +50,11 @@ export function LeadTimeBars({ data, targetHours }: { data: Point[]; targetHours
 
   return (
     <figure className="m-0">
-      <ul aria-hidden className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-neutral-500">
-        <li className="flex items-center gap-1.5"><span className="h-2.5 w-1.5 rounded-full bg-ink" />rata-rata harian</li>
-        <li className="flex items-center gap-1.5"><span className="h-2.5 w-1.5 rounded-full bg-lime" />hari terakhir</li>
+      <ul aria-hidden className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-muted">
+        <li className="flex items-center gap-1.5"><span className="h-2.5 w-2 bg-ink/20" />rata-rata harian</li>
+        <li className="flex items-center gap-1.5"><span className="h-2.5 w-2 bg-ink" />hari terakhir</li>
         <li className="flex items-center gap-1.5">
-          <svg viewBox="0 0 16 4" className="h-1 w-4"><line x1="0" x2="16" y1="2" y2="2" stroke={INK} strokeOpacity={0.55} strokeDasharray="3 3" /></svg>
+          <svg viewBox="0 0 16 4" className="h-1 w-4"><line x1="0" x2="16" y1="2" y2="2" stroke={INK} strokeOpacity={0.7} strokeDasharray="3 3" /></svg>
           target {formatDecimal(targetHours)} jam
         </li>
       </ul>
@@ -63,22 +64,22 @@ export function LeadTimeBars({ data, targetHours }: { data: Point[]; targetHours
           {ticks.map((t) => (
             <g key={t}>
               <line x1={PAD.left} x2={W - PAD.right} y1={y(t)} y2={y(t)} stroke="#000" strokeOpacity={t === 0 ? 0.1 : 0.05} />
-              <text x={PAD.left - 8} y={y(t) + 4} textAnchor="end" fontSize="11" fill="#8E8E93" className="tabular-nums">
+              <text x={PAD.left - 8} y={y(t) + 4} textAnchor="end" fontSize="11" fill={MUTED} className="tabular-nums">
                 {formatDecimal(t)}
               </text>
             </g>
           ))}
-          <text x={PAD.left - 8} y={PAD.top - 14} textAnchor="end" fontSize="11" fill="#8E8E93">jam</text>
+          <text x={PAD.left - 8} y={PAD.top - 14} textAnchor="end" fontSize="11" fill={MUTED}>jam</text>
 
           {data.map((p, i) => {
             const cx = PAD.left + slot * i + slot / 2
             if (p.avgHours === null) {
-              return <rect key={p.date} x={cx - barW / 2} y={y(0) - 4} width={barW} height={4} rx={2} fill={STUB} />
+              return <rect key={p.date} x={cx - barW / 2} y={y(0) - 2} width={barW} height={2} fill={STUB} />
             }
-            const top = Math.min(y(p.avgHours), y(0) - barW)
+            const top = Math.min(y(p.avgHours), y(0) - 2)
             return (
-              <rect key={p.date} x={cx - barW / 2} y={top} width={barW} height={y(0) - top} rx={barW / 2}
-                fill={i === hi ? LIME : INK} />
+              <rect key={p.date} x={cx - barW / 2} y={top} width={barW} height={y(0) - top} rx={1}
+                fill={i === hi ? INK : BAR} />
             )
           })}
 
@@ -86,22 +87,22 @@ export function LeadTimeBars({ data, targetHours }: { data: Point[]; targetHours
           {targetHours > 0 ? (
             <g>
               <line x1={PAD.left} x2={W - PAD.right} y1={y(targetHours)} y2={y(targetHours)}
-                stroke={INK} strokeOpacity={0.55} strokeWidth={1} strokeDasharray="3 4" />
+                stroke={INK} strokeOpacity={0.7} strokeWidth={1} strokeDasharray="3 4" />
+              <text x={PAD.left + 4} y={y(targetHours) - 5} fontSize="11" fill={INK} stroke="#fff" strokeWidth={3} paintOrder="stroke">
+                target {formatDecimal(targetHours)} jam
+              </text>
             </g>
           ) : null}
 
           {/* gelembung nilai di atas batang sorotan */}
           {hi >= 0 ? (() => {
             const cx = PAD.left + slot * hi + slot / 2
-            const label = `${formatDecimal(data[hi].avgHours!)} j`
-            const bw = 14 + label.length * 6.4
-            const top = Math.min(y(data[hi].avgHours!), y(0) - barW)
-            const bx = Math.min(Math.max(cx - bw / 2, PAD.left), W - PAD.right - bw)
+            const label = `${formatDecimal(data[hi].avgHours!)} jam`
+            const top = Math.min(y(data[hi].avgHours!), y(0) - 2)
+            const anchor = cx > W - PAD.right - 30 ? 'end' : 'middle'
             return (
-              <g>
-                <rect x={bx} y={top - 28} width={bw} height={20} rx={10} fill="#fff" stroke="#000" strokeOpacity={0.08} />
-                <text x={bx + bw / 2} y={top - 14} textAnchor="middle" fontSize="11" fontWeight={500} fill={INK}>{label}</text>
-              </g>
+              <text x={anchor === 'end' ? Math.min(cx + barW / 2, W - PAD.right) : cx} y={top - 6} textAnchor={anchor}
+                fontSize="11" fontWeight={500} fill={INK} className="tabular-nums">{label}</text>
             )
           })() : null}
 
@@ -112,7 +113,7 @@ export function LeadTimeBars({ data, targetHours }: { data: Point[]; targetHours
             const cx = PAD.left + slot * i + slot / 2
             return (
               <text key={p.date} x={i === n - 1 ? Math.min(cx + barW / 2, W - PAD.right) : cx} y={H - 6}
-                textAnchor={i === n - 1 ? 'end' : 'middle'} fontSize="11" fill={i === hi ? INK : '#8E8E93'}>
+                textAnchor={i === n - 1 ? 'end' : 'middle'} fontSize="11" fill={i === hi ? INK : MUTED}>
                 {formatDateShort(p.date)}
               </text>
             )

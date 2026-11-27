@@ -43,6 +43,11 @@ function outOfRange(zone: string, c: number): boolean {
   return zone === 'frozen' ? c > FROZEN_MAX_C : c < CHILLED_MIN_C || c > CHILLED_MAX_C
 }
 
+/** Pembacaan suhu ada di dalam rentang target zona (chilled 2–8 °C, frozen ≤ −18 °C). */
+export function zoneInRange(zone: string, c: number): boolean {
+  return !outOfRange(zone, c)
+}
+
 /** 'menyimpang' bila ≥4 pembacaan berturut-turut (urut ts) di luar rentang dalam (now−24h, now]. */
 export function zoneStatus(
   readings: { ts: string; celsius: number; zone: string }[], zone: string, now: Date,
