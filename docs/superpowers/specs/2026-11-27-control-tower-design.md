@@ -224,7 +224,7 @@ Silakan daftar ulang di {link portal}. Terima kasih, Pak.
 ### 10.5 Keterbacaan untuk orang awam (syarat tambahan pemilik, 27 Nov 2026)
 Target: orang awam memahami **seluruh** elemen dasbor dalam **< 5 menit**, dengan kualitas setara produk perusahaan internasional.
 - **Tidak ada ikon tanpa label.** Rail navigasi menampilkan teks di bawah/samping ikon (atau label selalu terlihat saat lebar layar cukup).
-- **Warna tidak pernah jadi satu-satunya penanda.** Status FEFO selalu disertai kata ("Aman", "Waspada", "Kritis", "Expired") dan bentuk/ikon kecil; suhu "Normal"/"Menyimpang" ditulis, bukan hanya titik warna.
+- **Warna tidak pernah jadi satu-satunya penanda.** Status FEFO selalu disertai kata ("Aman", "Waspada", "Kritis", "Expired") dan penanda struktural (posisi zona di rak umur simpan, arsiran untuk Expired) — bukan simbol hias (keputusan unslop, 27 Nov 2026); suhu "Normal"/"Menyimpang" ditulis, bukan hanya titik warna.
 - **Setiap angka punya konteks:** satuan, pembanding (target / periode lalu), dan arah baik-buruk ("lebih rendah lebih baik").
 - **Setiap istilah teknis** (FEFO, Value at Risk, Lead Time, Demurrage, Cycle Count, Gate Pass, Surat Jalan) punya keterangan satu kalimat di kartu dan penjelasan lengkap lewat tombol "?" (popover yang bisa diakses keyboard).
 - **Panel "Cara membaca dasbor ini"** (bisa ditutup, diingat lewat localStorage) berisi 4–5 langkah singkat, plus satu legenda warna global.
