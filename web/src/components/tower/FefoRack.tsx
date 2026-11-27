@@ -1,12 +1,12 @@
 import type { CSSProperties } from 'react'
 import { ChevronRight, Thermometer } from 'lucide-react'
 import { Card } from '@/components/ui/Card'
-import { CardTitle } from '@/components/ui/CardTitle'
+import { CardTitle, PlainTerm } from '@/components/ui/CardTitle'
 import { StatusSwatch, STATUS_FILL } from '@/components/ui/StatusSwatch'
 import { TermInfo } from '@/components/ui/TermInfo'
 import { BigNumber } from '@/components/ui/BigNumber'
 import type { FefoStatus } from '@/lib/domain/fefo'
-import { BAND_BINS, BAND_ORDER, BAND_SPAN, RULER_TICKS, layoutRow, rackSummary, weekList } from '@/lib/fefo-rack'
+import { BAND_BINS, BAND_ORDER, BAND_SPAN, RULER_TICKS, dayToX, layoutRow, rackSummary, weekList } from '@/lib/fefo-rack'
 import { formatRupiah, rupiahParts } from '@/lib/format'
 import type { TowerData } from '@/lib/queries/tower'
 import { FEFO_META, TEMP_WORD, TERMS, ZONE_LABEL, batchAriaLabel, formatCelsius, tempNote } from '@/lib/tower-view'
@@ -73,7 +73,7 @@ function RackRow({ row, trackH }: { row: ReturnType<typeof rackSummary>['rows'][
           <span className="font-mono text-[12px] text-muted tabular-nums">{row.batches} batch</span>
         </div>
         <div className="mt-2">
-          <p className="text-[12px] leading-4 text-ink-2">Value at Risk</p>
+          <p className="text-[12px] leading-4 text-ink-2">Value at Risk · terancam rugi</p>
           {(() => {
             const p = rupiahParts(row.valueAtRisk)
             return <BigNumber size="row" prefix={p.prefix} value={p.value} unit={p.unit || undefined} dataRp={row.valueAtRisk} testId={`fefo-var-${w.code}`} />
@@ -177,9 +177,10 @@ export function FefoRack({ fefo, className = '' }: { fefo: TowerData['fefo']; cl
     <Card id="fefo" aria-labelledby="fefo-title" className={`flex min-w-0 flex-col scroll-mt-4 ${className}`}>
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between lg:gap-6">
         <div className="max-w-[640px]">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
             <CardTitle id="fefo-title" className="text-[20px] leading-7">Matriks FEFO per gudang</CardTitle>
             <TermInfo term="fefo" />
+            <PlainTerm text={TERMS.fefo.plain} className="text-[15px]" />
           </div>
           <p className="mt-1 text-[14px] leading-5 text-ink-2">
             <span className="font-medium text-ink">FEFO</span> (first expired, first out): yang paling cepat kedaluwarsa dikirim lebih
@@ -187,7 +188,7 @@ export function FefoRack({ fefo, className = '' }: { fefo: TowerData['fefo']; cl
           </p>
         </div>
         <div className="lg:text-right">
-          <p className="text-[13px] text-ink-2">Value at Risk · Kritis + Expired</p>
+          <p className="text-[13px] text-ink-2">Value at Risk · terancam rugi (Kritis + Expired)</p>
           <div className="lg:flex lg:justify-end">
             <BigNumber testId="fefo-var" dataRp={sum.valueAtRisk} prefix={total.prefix} value={total.value} unit={total.unit || undefined} />
           </div>
@@ -232,7 +233,7 @@ export function FefoRack({ fefo, className = '' }: { fefo: TowerData['fefo']; cl
                         <p className="mt-2 text-[12px] leading-4 text-muted">
                           <span className="text-ink tabular-nums">{sum.totals[s].count}</span> batch
                           <br />
-                          <span className="text-ink tabular-nums">{formatRupiah(sum.totals[s].valueRp)}</span>
+                          <span className="whitespace-nowrap">nilai <span className="text-ink tabular-nums">{formatRupiah(sum.totals[s].valueRp)}</span></span>
                         </p>
                       </li>
                     )
@@ -241,19 +242,32 @@ export function FefoRack({ fefo, className = '' }: { fefo: TowerData['fefo']; cl
               </div>
               {/* Penggaris hari bersama */}
               <div className="grid gap-x-6 lg:grid-cols-[216px_minmax(0,1fr)]">
-                <p className="hidden lg:block" />
-                <div aria-hidden className="relative h-6">
-                  {RULER_TICKS.map((t) => (
-                    <span
-                      key={t.day}
-                      className={`absolute top-1.5 font-mono text-[11px] leading-4 text-muted before:absolute before:-top-1.5 before:h-1 before:w-px before:bg-hairline-strong ${
-                        t.day === 365 ? '-translate-x-full before:right-0' : '-translate-x-1/2 before:left-1/2'
-                      }`}
-                      style={{ left: pct(t.x) }}
-                    >
-                      {t.label}
-                    </span>
-                  ))}
+                <p className="hidden pt-1.5 text-right text-[12px] leading-4 font-medium text-ink-2 lg:block">
+                  Sisa hari sebelum kedaluwarsa →
+                </p>
+                <div>
+                  <p className="pt-1.5 text-[12px] leading-4 font-medium text-ink-2 lg:hidden">Sisa hari sebelum kedaluwarsa →</p>
+                  <div aria-hidden className="relative h-6">
+                    {RULER_TICKS.map((t) => (
+                      <span
+                        key={t.day}
+                        className={`absolute top-1.5 font-mono text-[12px] leading-4 text-muted before:absolute before:-top-1.5 before:h-1 before:w-px before:bg-hairline-strong ${
+                          t.day === 365 ? '-translate-x-full before:right-0' : '-translate-x-1/2 before:left-1/2'
+                        }`}
+                        style={{ left: pct(t.x) }}
+                      >
+                        {t.label}
+                      </span>
+                    ))}
+                    {/* tanda patah skala: setelah 90 hari satu kolom mewakili lebih banyak hari */}
+                    <svg viewBox="0 0 10 12" className="absolute -top-0.5 h-3 w-2.5 -translate-x-1/2 text-ink-2" style={{ left: `calc(${pct(dayToX(90))} + 14px)` }}>
+                      <path d="M1 11 5 1M5 11 9 1" stroke="currentColor" strokeWidth="1.3" fill="none" />
+                    </svg>
+                  </div>
+                  <div className="relative h-5 text-[12px] leading-4 text-ink-2">
+                    <span className="absolute top-0" style={{ left: pct(BAND_SPAN.merah[0]) }}>← makin mendesak</span>
+                    <span className="absolute top-0 pl-2" style={{ left: pct(dayToX(90)) }}>skala dipadatkan setelah 90 hari</span>
+                  </div>
                 </div>
               </div>
               {sum.rows.map((r) => <RackRow key={r.code} row={r} trackH={trackH} />)}
@@ -265,7 +279,7 @@ export function FefoRack({ fefo, className = '' }: { fefo: TowerData['fefo']; cl
               <TermInfo term="suhu" />
             </span>
             <span>
-              Klik balok untuk detail batch · balok di tengah kelompok harinya · skala dipadatkan setelah 90 hari
+              Klik balok untuk detail batch · panah untuk pindah balok · balok di tengah kelompok harinya
             </span>
           </div>
         </FefoInteractive>

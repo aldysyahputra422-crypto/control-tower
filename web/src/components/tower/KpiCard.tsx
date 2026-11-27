@@ -6,6 +6,8 @@ import type { ChangeBadge } from '@/lib/change'
 
 type Props = {
   title: string
+  /** Padanan awam di samping judul, mis. "lama perjalanan truk". */
+  plain?: string
   /** Satu kalimat penjelasan istilah, langsung di bawah judul. */
   explain: string
   /** Tombol "?" dengan penjelasan lengkap. */
@@ -23,11 +25,11 @@ type Props = {
 }
 
 /** Kartu KPI: judul + "?" + petunjuk satu baris, angka kunci 28/500, perubahan sebagai teks tenang. */
-export function KpiCard({ title, explain, info, value, change, aside, headerRight, context, children, className = '', id }: Props) {
+export function KpiCard({ title, plain, explain, info, value, change, aside, headerRight, context, children, className = '', id }: Props) {
   const titleId = id ? `${id}-title` : undefined
   return (
     <Card aria-labelledby={titleId} className={`flex flex-col ${className}`} id={id}>
-      <PanelHead title={title} titleId={titleId} info={info} hint={explain} right={headerRight} />
+      <PanelHead title={title} titleId={titleId} plain={plain} info={info} hint={explain} right={headerRight} />
       <div className="mt-5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
         {value}
         {change ? <Badge change={change} label={`${title} dibanding periode sebelumnya`} /> : aside}

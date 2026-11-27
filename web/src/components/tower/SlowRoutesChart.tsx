@@ -1,5 +1,5 @@
 import { LATE_ROUTE_THRESHOLD } from '@/lib/domain/constants'
-import { formatDecimal, formatPct } from '@/lib/format'
+import { formatDecimal, formatDelay, formatPct } from '@/lib/format'
 
 type Route = { routeId: string; label: string; avgHours: number; targetHours: number; delayPct: number; trips: number }
 
@@ -32,14 +32,17 @@ export function SlowRoutesChart({ routes }: { routes: Route[] }) {
           const over = r.delayPct > LATE_ROUTE_THRESHOLD
           const color = r.delayPct <= 0 ? EARLY : over ? INK : LATE
           return (
-            <li key={r.routeId} className="grid grid-cols-[minmax(0,1fr)_minmax(72px,1.1fr)_4rem] items-center gap-3">
-              <span className="truncate text-[13px] text-ink" title={r.label}>{r.label}</span>
-              <svg className="h-2 w-full" aria-hidden>
+            <li
+              key={r.routeId}
+              className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 sm:grid-cols-[minmax(0,1.2fr)_minmax(72px,1fr)_9.5rem]"
+            >
+              <span className="order-1 truncate text-[13px] text-ink" title={r.label}>{r.label}</span>
+              <svg className="order-3 col-span-2 h-2 w-full sm:order-2 sm:col-span-1" aria-hidden>
                 <rect x="0" y="0" width="100%" height="8" fill={TRACK} />
                 <rect x="0" y="0" width={`${Math.max(frac * 100, 3)}%`} height="8" fill={color} />
               </svg>
-              <span className={`text-right text-[13px] tabular-nums ${worst ? 'font-medium text-ink' : r.delayPct <= 0 ? 'text-muted' : 'text-ink-2'}`}>
-                {formatPct(r.delayPct, { signed: true })}
+              <span className={`order-2 text-right text-[13px] whitespace-nowrap tabular-nums sm:order-3 ${worst ? 'font-medium text-ink' : r.delayPct <= 0 ? 'text-muted' : 'text-ink-2'}`}>
+                {formatDelay(r.delayPct)}
               </span>
             </li>
           )

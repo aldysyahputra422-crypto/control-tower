@@ -20,10 +20,10 @@ describe('FEFO_META', () => {
 
 describe('stempel "hari lagi"', () => {
   it('angka sisa hari + satuan; kedaluwarsa = EXP; rusak = Rusak', () => {
-    expect(daysLeftStamp(b({ daysLeft: 2 }))).toEqual({ figure: '2', unit: 'hari lagi', short: 'hari' })
-    expect(daysLeftStamp(b({ daysLeft: 1 }))).toEqual({ figure: '1', unit: 'hari lagi', short: 'hari' })
+    expect(daysLeftStamp(b({ daysLeft: 2 }))).toEqual({ figure: '2', unit: 'hari lagi', short: 'hari lagi' })
+    expect(daysLeftStamp(b({ daysLeft: 1 }))).toEqual({ figure: '1', unit: 'hari lagi', short: 'hari lagi' })
     expect(daysLeftStamp(b({ status: 'hitam', daysLeft: 0 }))).toEqual({ figure: 'EXP', unit: 'hari ini', short: 'hari ini' })
-    expect(daysLeftStamp(b({ status: 'hitam', daysLeft: -5 }))).toEqual({ figure: 'EXP', unit: '5 hari lalu', short: '5 hr lalu' })
+    expect(daysLeftStamp(b({ status: 'hitam', daysLeft: -5 }))).toEqual({ figure: 'EXP', unit: '5 hari lalu', short: '5 hari lalu' })
     expect(daysLeftStamp(b({ status: 'hitam', daysLeft: 40, damaged: true }))).toEqual({ figure: 'Rusak', unit: 'karantina', short: 'karantina' })
   })
   it('label status singkat untuk callout', () => {
@@ -132,7 +132,7 @@ describe('keterbacaan awam (§10.5)', () => {
   })
   it('porsi Value at Risk dari seluruh nilai stok', async () => {
     const { shareOfStock } = await import('@/lib/tower-view')
-    expect(shareOfStock(840_300_000, 9_400_000_000)).toBe('8,9% dari seluruh nilai stok (Rp 9,40 M)')
+    expect(shareOfStock(840_300_000, 9_400_000_000)).toBe('8,9% dari total nilai stok Rp 9,40 M')
     expect(shareOfStock(1, 0)).toBeNull()
   })
   it('kosakata: tiap istilah punya label, judul, petunjuk 1 baris, dan 1–3 kalimat', async () => {

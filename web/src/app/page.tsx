@@ -74,8 +74,9 @@ function Dashboard({ d, demo }: { d: TowerData; demo: boolean }) {
         id="var"
         className="xl:col-span-3 xl:self-start"
         title="Value at Risk"
+        plain={TERMS.var.plain}
         value={<Rupiah n={kpi.valueAtRisk} testId="kpi-var" />}
-        aside={<Tag>{kpi.batchesAtRisk} batch</Tag>}
+        aside={<Tag>terancam rugi · {kpi.batchesAtRisk} batch</Tag>}
         explain={TERMS.var.hint}
         info={<TermInfo term="var" />}
         context={<>{share ? `${share} · ` : ''}{BETTER.down}</>}
@@ -110,6 +111,7 @@ function Dashboard({ d, demo }: { d: TowerData; demo: boolean }) {
         id="lead-time"
         className="md:order-3 md:col-span-2 xl:order-none xl:col-span-6 xl:self-start"
         title="Lead time pabrik → gudang"
+        plain={TERMS.leadTime.plain}
         headerRight={<span className="pt-0.5 text-[13px] whitespace-nowrap text-muted tabular-nums">{periodLabel}</span>}
         value={kpi.leadTimeTrips
           ? <BigNumber testId="kpi-leadtime" value={formatDecimal(kpi.avgLeadTimeHours)} unit={`jam rata-rata · target ${formatDecimal(kpi.targetLeadTimeHours)} jam`} />
@@ -142,12 +144,13 @@ function Dashboard({ d, demo }: { d: TowerData; demo: boolean }) {
           id="demurrage"
           className="md:flex-1 xl:flex-none"
           title="Hemat demurrage"
+          plain={TERMS.demurrage.plain}
           value={<Rupiah n={kpi.demurrage.rupiah} testId="kpi-demurrage" />}
           change={demChange}
           aside={<Tag>{kpi.demurrage.trucks} truk ditolak</Tag>}
           explain={TERMS.demurrage.hint}
           info={<TermInfo term="demurrage" align="end" />}
-          context={<>{`dalam ${d.filters.rangeDays} hari terakhir · lebih tinggi lebih baik`}</>}
+          context={<>{`biaya yang dicegah, ${d.filters.rangeDays} hari terakhir · lebih tinggi lebih baik`}</>}
         >
           <p className="mt-2 text-[12px] text-muted">
             Asumsi {formatRupiah(DEMURRAGE_COST_PER_NIGHT)}/truk/malam

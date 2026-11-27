@@ -12,19 +12,25 @@ export function CardTitle({ id, children, as: Tag = 'h2', className = '' }: {
 }
 
 /** Baris judul panel: judul + tombol "?" (opsional) + isi kanan (opsional), lalu petunjuk satu baris. */
-export function PanelHead({ title, titleId, info, hint, right, as = 'h2' }: {
-  title: ReactNode; titleId?: string; info?: ReactNode; hint?: ReactNode; right?: ReactNode; as?: 'h2' | 'h3'
+export function PanelHead({ title, titleId, plain, info, hint, right, as = 'h2' }: {
+  title: ReactNode; titleId?: string; plain?: string; info?: ReactNode; hint?: ReactNode; right?: ReactNode; as?: 'h2' | 'h3'
 }) {
   return (
     <div>
       <div className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
           <CardTitle id={titleId} as={as}>{title}</CardTitle>
           {info}
+          {plain ? <PlainTerm text={plain} /> : null}
         </div>
         {right}
       </div>
       {hint ? <p className="mt-1 text-[13px] leading-5 text-ink-2">{hint}</p> : null}
     </div>
   )
+}
+
+/** Padanan awam di samping judul (mis. "(lama perjalanan truk)"); di luar heading agar nama aksesibelnya tetap. */
+export function PlainTerm({ text, className = '' }: { text: string; className?: string }) {
+  return <span data-plain className={`text-[14px] leading-6 text-ink-2 ${className}`}>({text})</span>
 }

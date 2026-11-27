@@ -15,7 +15,7 @@ import { BatchDetail, type DetailBatch } from './BatchDetail'
 type Week = ReturnType<typeof weekList<DetailBatch>>
 
 const KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'])
-const CALLOUT_W = 296
+const CALLOUT_W = 312
 
 const TAG_INK: Record<FefoStatus, string> = {
   hitam: 'text-ink', merah: 'text-kritis-ink', kuning: 'text-waspada-ink', hijau: 'text-aman-ink',
@@ -189,9 +189,9 @@ export function FefoInteractive({ batches, week, children }: { batches: DetailBa
             data-band-list="ALL|hitam"
             aria-haspopup="dialog"
             disabled={week.blocked.count === 0}
-            className="grid min-h-11 w-full grid-cols-[48px_minmax(0,1fr)_auto_16px] items-center gap-3 rounded-card px-2 py-2 text-left transition-colors enabled:hover:bg-raised focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ink"
+            className="grid min-h-11 w-full grid-cols-[64px_minmax(0,1fr)_auto_16px] items-center gap-3 rounded-card px-2 py-2 text-left transition-colors enabled:hover:bg-raised focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ink"
           >
-            <span aria-hidden className="grid h-12 place-items-center rounded-[6px] bg-expired font-mono text-[11px] font-medium tracking-[0.04em] text-white">EXP</span>
+            <span aria-hidden className="grid h-12 w-16 place-items-center rounded-[6px] bg-expired font-mono text-[12px] font-medium tracking-[0.04em] text-white">EXP</span>
             <span className="min-w-0">
               <span className="block text-[14px] font-medium text-ink tabular-nums">{week.blocked.count} batch diblokir</span>
               <span className="block text-[12px] leading-4 text-muted tabular-nums">
@@ -207,7 +207,7 @@ export function FefoInteractive({ batches, week, children }: { batches: DetailBa
           </div>
           <p className="flex justify-between gap-3 px-2 text-[12px] leading-4 text-muted tabular-nums">
             <span>{all ? `Semua batch Kritis · ${week.kritis.length} batch, urut sisa hari` : `Kritis, 7 hari atau kurang · ${week.urgent.length} batch, urut sisa hari`}</span>
-            <span>{formatRupiah(all ? week.kritis.reduce((a, x) => a + x.valueRp, 0) : week.urgentValueRp)}</span>
+            <span>nilai stok {formatRupiah(all ? week.kritis.reduce((a, x) => a + x.valueRp, 0) : week.urgentValueRp)}</span>
           </p>
           {rows.length ? (
             <ul
@@ -263,7 +263,7 @@ export function FefoInteractive({ batches, week, children }: { batches: DetailBa
             <span className="font-mono">{b.id}</span>
             <span className={`font-medium ${TAG_INK[b.status]}`}>{batchTag(b)}</span>
           </p>
-          <div className="mt-2 grid grid-cols-[48px_minmax(0,1fr)] items-center gap-3">
+          <div className="mt-2 grid grid-cols-[64px_minmax(0,1fr)] items-center gap-3">
             <Stamp b={b} />
             <div className="min-w-0">
               <p id="callout-sku" className="text-[14px] leading-5 font-medium text-ink">{b.skuName}</p>

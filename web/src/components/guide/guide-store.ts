@@ -1,7 +1,7 @@
 'use client'
 
 import { useSyncExternalStore } from 'react'
-import { readGuideOpen, writeGuideOpen } from '@/lib/guide'
+import { GUIDE_HIDE_STYLE_ID, readGuideOpen, writeGuideOpen } from '@/lib/guide'
 
 const listeners = new Set<() => void>()
 let cache: boolean | null = null
@@ -24,9 +24,20 @@ function subscribe(fn: () => void) {
   return () => listeners.delete(fn)
 }
 
+/** Nilai klien yang sebenarnya (bukan snapshot server saat hidrasi). */
+export function isGuideOpenNow(): boolean {
+  return get()
+}
+
+/** Lepas gaya penyembunyi sebelum-hidrasi — HANYA bila panel memang terbuka di klien (kalau tidak: kedip). */
+export function releaseGuideHide() {
+  if (get()) document.getElementById(GUIDE_HIDE_STYLE_ID)?.remove()
+}
+
 export function setGuideOpen(open: boolean) {
   cache = open
   writeGuideOpen(storage(), open)
+  if (open) document.getElementById(GUIDE_HIDE_STYLE_ID)?.remove()
   for (const fn of listeners) fn()
 }
 

@@ -35,7 +35,7 @@ const FIELD_ID: Record<FieldName, string> = {
 const upper = (s: string) => s.toUpperCase()
 
 const inputCls = (err?: string) =>
-  `block h-[52px] w-full rounded-2xl bg-card-muted px-4 text-[16px] text-ink placeholder:text-neutral-400 ring-1 ring-inset transition-shadow focus:bg-card focus:outline-2 focus:outline-offset-0 focus:outline-ink ${err ? 'ring-merah' : 'ring-black/[0.06]'}`
+  `block h-[52px] w-full rounded-2xl bg-card-muted px-4 text-[16px] text-ink placeholder:text-neutral-500 ring-1 ring-inset transition-shadow focus:bg-card focus:outline-2 focus:outline-offset-0 focus:outline-ink ${err ? 'ring-merah' : 'ring-black/[0.06]'}`
 
 function Field({
   name, label, error, hint, info, children,
@@ -258,7 +258,7 @@ export function CheckinForm({
               <Field name="warehouseCode" label="Gudang tujuan" error={errors.warehouseCode}>
                 <div className="relative">
                   <select {...aria('warehouseCode', errors.warehouseCode)}
-                    className={`${inputCls(errors.warehouseCode)} appearance-none pr-11 ${v.warehouseCode ? '' : 'text-neutral-400'}`}
+                    className={`${inputCls(errors.warehouseCode)} appearance-none pr-11 ${v.warehouseCode ? '' : 'text-neutral-500'}`}
                     value={v.warehouseCode} onChange={(e) => set('warehouseCode', e.target.value)}>
                     <option value="" disabled>Pilih gudang</option>
                     {warehouses.map((w) => (

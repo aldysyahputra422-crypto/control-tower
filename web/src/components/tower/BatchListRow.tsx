@@ -14,7 +14,7 @@ export function ListRow({ b, onOpen }: { b: DetailBatch; onOpen: (id: string, el
         type="button"
         data-open-batch={b.id}
         onClick={(e) => onOpen(b.id, e.currentTarget)}
-        className="grid w-full grid-cols-[48px_minmax(0,1fr)_auto_16px] items-center gap-3 rounded-card px-2 py-2 text-left transition-colors hover:bg-raised focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ink"
+        className="grid w-full grid-cols-[64px_minmax(0,1fr)_auto_16px] items-center gap-3 rounded-card px-2 py-2 text-left transition-colors hover:bg-raised focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ink"
       >
         <Stamp b={b} />
         <span className="min-w-0">

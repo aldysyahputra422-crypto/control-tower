@@ -102,7 +102,7 @@ export function InfoPopover({ label, title, children, align = 'start', className
         >
           <p id={`${id}-title`} className="text-[14px] font-medium">{title}</p>
           <div className="mt-1.5 space-y-2 text-[13px] leading-snug text-white/80">{children}</div>
-          <p className="mt-3 text-[11px] text-white/50">Tekan Esc untuk menutup</p>
+          <p className="mt-3 text-[12px] text-white/70">Tekan Esc untuk menutup</p>
         </div>
       ) : null}
     </span>

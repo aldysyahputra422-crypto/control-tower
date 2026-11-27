@@ -15,7 +15,7 @@
   --color-raised: #eef0f2; /* hover / aktif: satu langkah permukaan */
   --color-ink: #16181b;
   --color-ink-2: #50565e;
-  --color-muted: #737a83;
+  --color-muted: #666c74; /* ≥ 4,6:1 di putih, page, raised (teks redup terkecil tetap terbaca) */
   --color-hairline: rgb(22 24 27 / 0.08);
   --color-hairline-strong: rgb(22 24 27 / 0.14);
   --color-lime: #d4f36b;
@@ -30,7 +30,7 @@
   --color-waspada-ink: #8f5a0f;
   --color-waspada-band: #fbf5e9;
   --color-aman: #c9d9d5;
-  --color-aman-ink: #557770;
+  --color-aman-ink: #4f6c65;
 
   /* Alias lama untuk portal sopir (Task 9/10): bukan status FEFO, jangan dipakai di dasbor. */
   --color-bg: #f3f4f5;
@@ -41,6 +41,8 @@
   --color-kuning: #d9a443;
   --color-merah: #b8361f;
   --color-hitam: #1d1f22;
+  /* neutral-500 bawaan (#737373) hanya 4,4:1 di card-muted portal → disamakan dengan muted */
+  --color-neutral-500: #666c74;
 
   --radius-panel: 20px;
   --radius-card: 12px;

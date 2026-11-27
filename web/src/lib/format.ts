@@ -72,3 +72,10 @@ export function formatDateShort(d: string): string {
   const [, m, day] = d.split('-').map(Number)
   return `${day} ${BULAN[m - 1]}`
 }
+
+/** Selisih vs target dalam kata: 1,084 → '108,4% lebih lambat', −0,072 → '7,2% lebih cepat', 0 → 'sesuai target'. */
+export function formatDelay(ratio: number): string {
+  const body = formatPct(Math.abs(ratio))
+  if (body === '0,0%') return 'sesuai target'
+  return `${body} ${ratio > 0 ? 'lebih lambat' : 'lebih cepat'}`
+}

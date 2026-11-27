@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatHours, formatPct, formatPoints, formatRupiah, rupiahParts, formatDateShort } from '@/lib/format'
+import { formatDelay, formatHours, formatPct, formatPoints, formatRupiah, rupiahParts, formatDateShort } from '@/lib/format'
 
 describe('formatRupiah', () => {
   it('juta dengan satu desimal koma', () => {
@@ -56,5 +56,13 @@ describe('format lain', () => {
   it('tanggal pendek', () => {
     expect(formatDateShort('2026-11-27')).toBe('27 Nov')
     expect(formatDateShort('2026-10-29')).toBe('29 Okt')
+  })
+})
+
+describe('formatDelay: selisih vs target dalam kata', () => {
+  it('lambat / cepat / sesuai', () => {
+    expect(formatDelay(1.084)).toBe('108,4% lebih lambat')
+    expect(formatDelay(-0.072)).toBe('7,2% lebih cepat')
+    expect(formatDelay(0.0001)).toBe('sesuai target')
   })
 })

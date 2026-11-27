@@ -179,6 +179,7 @@ export function GateInLog({ rows, today, className = '' }: { rows: Row[]; today:
       <PanelHead
         title="Log gate-in"
         titleId="gate-in-title"
+        plain={TERMS.gate.plain}
         hint={TERMS.gate.hint}
         info={<TermInfo term="gate" />}
       />
@@ -252,7 +253,7 @@ export function GateInLog({ rows, today, className = '' }: { rows: Row[]; today:
                           <td className="px-2 text-ink">{r.warehouseName}</td>
                           <td className="px-2 whitespace-nowrap">
                             <span className="block font-medium text-ink">{r.plate}</span>
-                            <span className="block text-[11px] text-muted tabular-nums">{r.gatePass}</span>
+                            <span className="block text-[12px] text-muted tabular-nums">{r.gatePass}</span>
                           </td>
                           <td className="px-2">
                             <span className="block whitespace-nowrap text-ink">{r.driverName}</span>

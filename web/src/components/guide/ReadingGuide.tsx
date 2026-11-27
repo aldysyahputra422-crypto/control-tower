@@ -4,9 +4,8 @@ import Link from 'next/link'
 import { useEffect, useRef } from 'react'
 import { X } from 'lucide-react'
 import { StatusSwatch } from '@/components/ui/StatusSwatch'
-import { GUIDE_HIDE_STYLE_ID } from '@/lib/guide'
 import { GUIDE_STEPS, STATUS_LEGEND, TEMP_LEGEND } from '@/lib/tower-view'
-import { setGuideOpen, takeGuideFocus, useGuideOpen } from './guide-store'
+import { releaseGuideHide, setGuideOpen, takeGuideFocus, useGuideOpen } from './guide-store'
 
 export const GUIDE_ID = 'cara-membaca'
 export const GUIDE_TOGGLE_ID = 'cara-membaca-buka'
@@ -20,7 +19,8 @@ export function ReadingGuide() {
   // status klien sudah dirender → gaya penyembunyi sebelum-hidrasi tidak diperlukan lagi
   const title = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
-    document.getElementById(GUIDE_HIDE_STYLE_ID)?.remove()
+    // render hidrasi memakai snapshot server (terbuka); gaya penyembunyi dilepas hanya bila klien juga terbuka
+    if (open) releaseGuideHide()
     // dibuka lagi dari tombol "Cara membaca": gulir ke panel dan pindahkan fokus ke judulnya
     if (open && takeGuideFocus() && title.current) {
       title.current.scrollIntoView({ behavior: 'smooth', block: 'start' })

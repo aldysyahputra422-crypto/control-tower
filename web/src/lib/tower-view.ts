@@ -38,10 +38,11 @@ export function batchWord(b: Pick<BatchLike, 'status' | 'damaged'>): string {
  * seperti cap EXP di karton. Kedaluwarsa = 'EXP', rusak = 'Rusak'.
  */
 export function daysLeftStamp(b: Pick<BatchLike, 'daysLeft' | 'damaged'>): { figure: string; unit: string; short: string } {
+  // `short` = teks kecil di stempel; ditulis lengkap ("hari lagi", bukan "hari") agar tidak perlu ditebak
   if (b.damaged) return { figure: 'Rusak', unit: 'karantina', short: 'karantina' }
-  if (b.daysLeft > 0) return { figure: String(b.daysLeft), unit: 'hari lagi', short: 'hari' }
+  if (b.daysLeft > 0) return { figure: String(b.daysLeft), unit: 'hari lagi', short: 'hari lagi' }
   if (b.daysLeft === 0) return { figure: 'EXP', unit: 'hari ini', short: 'hari ini' }
-  return { figure: 'EXP', unit: `${-b.daysLeft} hari lalu`, short: `${-b.daysLeft} hr lalu` }
+  return { figure: 'EXP', unit: `${-b.daysLeft} hari lalu`, short: `${-b.daysLeft} hari lalu` }
 }
 
 /** Label status singkat di callout: 'Kritis · 2 hari lagi', 'Expired · 5 hari lalu', 'Expired · rusak'. */
@@ -94,11 +95,15 @@ export function zoneLine(z: { zone: ZoneName; currentC: number | null; status: '
 
 // ── advisor ────────────────────────────────────────────────────────────────────
 /** Label jenis saran dan arti angka Rupiahnya (berbeda per aturan, lihat §7.5). */
-export const ADVICE_KIND: Record<AdviceKind, { label: string; impact: string }> = {
+export const ADVICE_KIND: Record<AdviceKind, { label: string; impact: string; note?: string }> = {
   mutasi: { label: 'Mutasi stok', impact: 'Potensi hemat' },
   rute: { label: 'Rute lambat', impact: 'Biaya jam truk terbuang (30 hari)' },
-  suhu: { label: 'Suhu', impact: 'Nilai stok terancam di zona ini' },
-  kuota: { label: 'Kuota truk', impact: 'Potensi hemat demurrage' },
+  suhu: {
+    label: 'Suhu',
+    impact: 'Nilai stok di zona ini — bukan kerugian',
+    note: 'Ini nilai seluruh stok di ruang dingin yang perlu dicek. Batch Kritis/Expired di dalamnya sudah ikut dihitung di Value at Risk gudang ini.',
+  },
+  kuota: { label: 'Kuota truk', impact: 'Potensi hemat biaya truk menginap' },
   akurasi: { label: 'Akurasi stok', impact: 'Nilai selisih hitung stok' },
 }
 
@@ -183,14 +188,17 @@ export function leadTimeContext(avg: number, target: number): Verdict | null {
     : { ok: true, text: `${formatPct(-d)} lebih cepat dari target` }
 }
 
-/** Porsi dari seluruh nilai stok: '9,0% dari seluruh nilai stok (Rp 9,40 M)'. */
+/** Porsi dari seluruh nilai stok: '9,0% dari total nilai stok Rp 9,40 M'. */
 export function shareOfStock(part: number, total: number): string | null {
   if (!(total > 0)) return null
-  return `${formatPct(part / total)} dari seluruh nilai stok (${formatRupiah(total)})`
+  return `${formatPct(part / total)} dari total nilai stok ${formatRupiah(total)}`
 }
 
-/** Penjelasan "?" untuk satu istilah: judul + 1–3 kalimat pendek. `hint` = keterangan satu baris di kartu. */
-export type Term = { label: string; title: string; hint: string; body: readonly string[] }
+/**
+ * Penjelasan "?" untuk satu istilah: judul + 1–3 kalimat pendek. `hint` = keterangan satu baris di kartu.
+ * `plain` = padanan awam 2–5 kata yang tampil di samping judul kartu (tanpa membuka "?").
+ */
+export type Term = { label: string; title: string; hint: string; body: readonly string[]; plain?: string }
 
 /**
  * Satu sumber kosakata untuk semua istilah teknis di dasbor & portal (§10.5).
@@ -198,7 +206,7 @@ export type Term = { label: string; title: string; hint: string; body: readonly 
  */
 export const TERMS = {
   var: {
-    label: 'Value at Risk', title: 'Apa itu Value at Risk?',
+    label: 'Value at Risk', title: 'Apa itu Value at Risk?', plain: 'nilai terancam rugi',
     hint: 'Nilai stok Kritis + Expired yang terancam jadi rugi.',
     body: [
       'Jumlah nilai (karton × harga pokok) semua batch Kritis (kedaluwarsa 1–30 hari lagi) dan Expired (sudah lewat atau rusak).',
@@ -232,7 +240,7 @@ export const TERMS = {
     ],
   },
   leadTime: {
-    label: 'Lead time', title: 'Apa itu lead time?',
+    label: 'Lead time', title: 'Apa itu lead time?', plain: 'lama perjalanan truk',
     hint: 'Lama truk dari pabrik sampai gudang.',
     body: [
       'Lama perjalanan truk dari berangkat di pabrik sampai tiba di gudang, dalam jam.',
@@ -242,9 +250,9 @@ export const TERMS = {
   },
   rute: {
     label: '5 rute paling lambat', title: 'Cara membaca 5 rute paling lambat',
-    hint: '+ berarti lebih lambat dari target, − lebih cepat. Lebih rendah lebih baik.',
+    hint: 'Seberapa lambat atau cepat tiap rute dibanding targetnya. Lebih rendah lebih baik.',
     body: [
-      'Tiap baris satu rute pabrik → gudang. Angkanya selisih rata-rata perjalanan dengan target rute itu.',
+      'Tiap baris satu rute pabrik → gudang. Angkanya selisih rata-rata perjalanan dengan target rute itu, dalam persen.',
       `Batang hitam penuh = lebih dari ${formatPct(LATE_ROUTE_THRESHOLD)} di atas target; rute itu juga muncul di Advisor.`,
     ],
   },
@@ -257,7 +265,7 @@ export const TERMS = {
     ],
   },
   demurrage: {
-    label: 'Demurrage', title: 'Apa itu demurrage?',
+    label: 'Demurrage', title: 'Apa itu demurrage?', plain: 'biaya truk menginap',
     hint: 'Biaya truk menginap yang dicegah karena truk ke-3 diberi tanggal lain.',
     body: [
       'Demurrage = biaya truk yang harus menginap karena belum bisa bongkar.',
@@ -265,12 +273,12 @@ export const TERMS = {
     ],
   },
   fefo: {
-    label: 'Matriks FEFO', title: 'Apa itu FEFO?',
-    hint: 'Satu balok = satu batch. Makin ke kiri, makin dekat tanggal kedaluwarsa.',
+    label: 'Matriks FEFO', title: 'Apa itu FEFO?', plain: 'yang kedaluwarsa duluan, keluar duluan',
+    hint: 'Satu balok = satu batch (satu kiriman produksi). Makin ke kiri, makin dekat tanggal kedaluwarsa.',
     body: [
       'FEFO = First Expired, First Out: barang yang paling cepat kedaluwarsa dikirim lebih dulu, bukan yang paling lama disimpan.',
-      'Tiap baris adalah rak satu gudang; satu balok = satu batch (produk dengan tanggal kedaluwarsa sama), diletakkan di tengah kelompok sisa harinya.',
-      'Jadi posisi balok perkiraan; klik balok untuk sisa hari yang pasti.',
+      'Tiap baris = rak satu gudang; satu balok = satu batch, diletakkan di tengah kelompok sisa harinya (perkiraan; klik untuk hari pasti).',
+      'Kritis + Expired = Value at Risk, yaitu nilai stok yang terancam jadi rugi.',
     ],
   },
   suhu: {
@@ -291,7 +299,7 @@ export const TERMS = {
   },
   advisor: {
     label: 'Advisor', title: 'Dari mana saran ini?',
-    hint: 'Saran tindakan berbasis aturan, diurutkan dari dampak Rupiah terbesar.',
+    hint: 'Saran berbasis aturan, urut dari dampak Rupiah terbesar. Cycle count = hitung ulang stok di rak.',
     body: [
       'Saran dibuat dari aturan tetap yang bisa diperiksa (bukan AI), maksimal 5, diurutkan dari dampak Rupiah terbesar.',
       `Rupiah = perkiraan dampak, mis. untuk mutasi: nilai stok terselamatkan − ongkos angkut (${formatRupiah(TRANSPORT_COST_PER_CARTON_KM)}/karton/km).`,
@@ -299,12 +307,12 @@ export const TERMS = {
     ],
   },
   gate: {
-    label: 'Log Gate-In', title: 'Apa itu Log Gate-In?',
+    label: 'Log Gate-In', title: 'Apa itu Log Gate-In?', plain: 'truk yang masuk gudang',
     hint: 'Truk yang mendaftar lewat portal sopir. Gate Pass = kode masuk yang ditunjukkan ke satpam.',
     body: [
       'Truk pemasok yang mendaftar bongkar; ubah statusnya saat truk tiba, selesai bongkar, atau tidak datang.',
       'Surat Jalan = dokumen kiriman pabrik, nomornya jadi kode booking; Gate Pass = kode masuk yang diterima sopir saat disetujui.',
-      'WhatsApp "Pratinjau" = pesan tidak benar-benar dikirim karena ini demo.',
+      'WhatsApp "Pratinjau" = pesan tidak benar-benar dikirim (demo); foto sopir sudah diubah jadi gambar 3 warna di HP, data contoh memakai ilustrasi truk.',
     ],
   },
   kodeBooking: {
@@ -342,7 +350,7 @@ export const TEMP_LEGEND = [
 /** Panel "Cara membaca dasbor ini": 5 langkah, masing-masing ≤ 15 kata (kata kunci + kalimat). */
 export const GUIDE_STEPS: readonly { lead: string; text: string; link?: { href: string; label: string } }[] = [
   { lead: 'Apa ini', text: 'pusat kendali stok dingin dan truk di 4 gudang Jawa Timur.' },
-  { lead: 'Rak FEFO', text: 'satu balok = satu batch. Makin ke kiri, makin cepat kedaluwarsa.' },
+  { lead: 'Rak FEFO', text: 'satu balok = satu batch (satu kiriman produksi); makin kiri, makin cepat kedaluwarsa.' },
   { lead: 'Advisor', text: 'saran tindakan, diurutkan dari Rupiah terbesar yang bisa diselamatkan.' },
   { lead: 'Kuota truk', text: 'tiap gudang maksimal 2 truk per hari; truk ke-3 dijadwal ulang.' },
   { lead: 'Coba sendiri', text: 'daftarkan truk sebagai sopir di', link: { href: '/checkin', label: 'Portal sopir' } },

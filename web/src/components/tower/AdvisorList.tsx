@@ -62,6 +62,9 @@ export function AdvisorList({ advice, warehouses, className = '' }: {
               <div className="min-w-0">
                 <p className="text-[14px] leading-5 font-medium text-ink">{lead.title}</p>
                 <p className="mt-1 text-[13px] leading-5 text-ink-2">{lead.reason}</p>
+                {ADVICE_KIND[lead.kind].note ? (
+                  <p className="mt-2 text-[12px] leading-4 text-muted">{ADVICE_KIND[lead.kind].note}</p>
+                ) : null}
               </div>
             </div>
           </li>
@@ -71,6 +74,7 @@ export function AdvisorList({ advice, warehouses, className = '' }: {
                 <Kind a={a} where={where(a)} />
                 <p className="mt-1 text-[14px] leading-5 text-ink">{a.title}</p>
                 <p className="text-[12px] leading-4 text-muted">{a.reason}</p>
+                {ADVICE_KIND[a.kind].note ? <p className="mt-1 text-[12px] leading-4 text-muted">{ADVICE_KIND[a.kind].note}</p> : null}
               </div>
               <p className="text-right">
                 <span className="block text-[14px] font-medium whitespace-nowrap text-ink tabular-nums">{formatRupiah(a.impactRp)}</span>
