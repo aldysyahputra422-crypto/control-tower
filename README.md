@@ -6,7 +6,7 @@ Data: DataCo SMART SUPPLY CHAIN FOR BIG DATA ANALYSIS, Constante et al., Mendele
 
 Repo ada di `~/Documents` (iCloud). Folder berat memakai konvensi `.nosync` agar tidak disinkronkan dan tidak kena flag hidden macOS:
 `web/node_modules -> node_modules.nosync`, `web/.next -> .next.nosync`, `pipeline/.venv -> .venv.nosync` (semua symlink, di-gitignore).
-Pada checkout baru buat dulu direktori `.nosync` dan symlink-nya sebelum `npm install` / `uv sync`.
+`npm install` mengganti symlink `node_modules` dengan direktori nyata; skrip `web/scripts/nosync.sh` (dipanggil lewat `postinstall`) memulihkannya otomatis, jadi `npm install` aman dijalankan kapan saja (diverifikasi dua kali berturut-turut). Pada checkout baru `npm install` langsung membuat layout ini. Untuk `pipeline/.venv` buat manual: `mv .venv .venv.nosync && ln -s .venv.nosync .venv`.
 
 **Postgres (Postgres.app 17, kompatibel dengan 16 dan Neon).** Homebrew tidak bisa memasang postgresql@16 di macOS 14 (cmake gagal build), jadi dipakai binary Postgres.app. Setup satu kali:
 
