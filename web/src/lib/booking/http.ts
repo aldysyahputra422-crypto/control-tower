@@ -6,7 +6,8 @@ import { maskPhone } from '@/lib/domain/phone'
 import type { BookingRow } from '@/lib/booking/service'
 
 export const PHOTO_TYPES: Record<string, string> = {
-  'image/jpeg': 'jpg', 'image/png': 'png', 'image/heic': 'heic', 'image/heif': 'heic',
+  // Portal mengirim PNG hasil stylisasi 3 nada (§9); JPEG/HEIC tetap diterima untuk klien lama.
+  'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic', 'image/heif': 'heic',
 }
 
 export type PhotoCheck = { ok: true; file: File | null } | { ok: false; message: string }

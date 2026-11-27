@@ -12,7 +12,7 @@ export const LATE_ROUTE_THRESHOLD = 0.2
 export const QUOTA_BUSY_THRESHOLD = 0.8
 export const COVER_DAYS_TARGET = 7
 export const PHOTO_MAX_BYTES = 5 * 1024 * 1024
-/** Batas pengaman file mentah di browser sebelum kompresi. */
+/** Batas pengaman file mentah di browser sebelum diubah jadi gambar 3 nada. */
 export const PHOTO_RAW_MAX_BYTES = 25 * 1024 * 1024
 
 export const SLOT_WINDOWS = { 1: '08.00–11.00', 2: '13.00–16.00' } as const

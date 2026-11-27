@@ -11,6 +11,7 @@ import { formatDateShort } from '@/lib/format'
 import type { TowerData } from '@/lib/queries/tower'
 import { BOOKING_STATUS, WA_STATUS, nextActions, splitGateLog, type BookingStatus } from '@/lib/tower-view'
 import { PhotoModal, type PhotoTarget } from './PhotoModal'
+import { TruckIllustration } from './TruckIllustration'
 
 type Row = TowerData['gateLog'][number]
 type TabKey = 'today' | 'upcoming' | 'past'
@@ -86,17 +87,19 @@ function Actions({ row, busy, locked, onStatus }: { row: Row; busy: string | nul
   )
 }
 
+const thumbCls = 'block h-10 w-14 overflow-hidden rounded-control bg-raised ring-1 ring-hairline-strong transition-shadow hover:ring-ink/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink'
+
+/** Foto sopir (sudah 3 nada) atau, untuk data contoh tanpa foto, ilustrasi vektor truk dengan platnya. */
 function Thumb({ row, onOpen }: { row: Row; onOpen: (e: React.MouseEvent<HTMLButtonElement>) => void }) {
   if (!row.photoTruckKey) {
-    return <span className="grid h-10 w-14 place-items-center text-[12px] text-muted">Tanpa foto</span>
+    return (
+      <button type="button" aria-label={`Lihat ilustrasi truk ${row.plate}`} onClick={onOpen} className={thumbCls}>
+        <TruckIllustration plate={row.plate} className="size-full" />
+      </button>
+    )
   }
   return (
-    <button
-      type="button"
-      aria-label={`Lihat foto truk ${row.plate}`}
-      onClick={onOpen}
-      className="block h-10 w-14 overflow-hidden rounded-control bg-raised ring-1 ring-hairline-strong transition-shadow hover:ring-ink/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
-    >
+    <button type="button" aria-label={`Lihat foto truk ${row.plate}`} onClick={onOpen} className={thumbCls}>
       {/* eslint-disable-next-line @next/next/no-img-element -- foto privat lewat API, ukuran tetap */}
       <img src={`/api/photos/${encodeURIComponent(row.photoTruckKey)}`} alt={`Foto truk ${row.plate}`} width={56} height={40} loading="lazy" className="size-full object-cover" />
     </button>
@@ -153,7 +156,7 @@ export function GateInLog({ rows, today, className = '' }: { rows: Row[]; today:
   const openPhoto = (row: Row) => (e: React.MouseEvent<HTMLButtonElement>) => {
     opener.current = e.currentTarget
     setPhoto({
-      plate: row.plate, truckKey: row.photoTruckKey!, docKey: row.photoDocKey,
+      plate: row.plate, truckKey: row.photoTruckKey, docKey: row.photoDocKey,
       caption: `Gudang ${row.warehouseName} · ${formatTanggal(row.date)} · slot ${row.slotWindow}`,
     })
   }
@@ -189,6 +192,7 @@ export function GateInLog({ rows, today, className = '' }: { rows: Row[]; today:
             yang diterima sopir saat pendaftaran disetujui dan ditunjukkan ke satpam.
           </p>
           <p>Ubah status saat truk tiba, selesai bongkar, atau tidak datang.</p>
+          <p>Foto dari sopir sudah diubah jadi gambar 3 warna di HP sopir untuk melindungi privasi; data contoh memakai ilustrasi truk.</p>
         </InfoPopover>
         )}
       />

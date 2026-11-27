@@ -252,12 +252,29 @@ test('booking dari portal muncul di Log Gate-In dengan thumbnail, lalu bisa dita
   const img = thumb.locator('img')
   await expect(img).toHaveAttribute('alt', `Foto truk ${plate}`)
   await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0)).toBe(true)
+  // yang tersimpan & disajikan adalah PNG hasil stilisasi, bukan JPEG asli
+  const photo = await page.request.get((await img.getAttribute('src'))!)
+  expect(photo.ok()).toBe(true)
+  expect(photo.headers()['content-type']).toMatch(/^image\/(png|webp)$/)
   await thumb.click()
   const modal = page.getByRole('dialog', { name: new RegExp(`Foto truk ${plate}`) })
   await expect(modal).toBeVisible()
   await expect(modal.getByRole('img')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(modal).toBeHidden()
+
+  // baris contoh dari seed (tanpa foto) → ilustrasi vektor truk berisi platnya, juga di modal
+  await expect(log.getByText('Tanpa foto')).toHaveCount(0)
+  const seedThumb = log.getByRole('button', { name: /^Lihat ilustrasi truk / }).first()
+  await expect(seedThumb).toBeVisible()
+  const seedPlate = (await seedThumb.getAttribute('aria-label'))!.replace('Lihat ilustrasi truk ', '')
+  await expect(seedThumb.getByTestId('truck-illustration').locator('text')).toHaveText(seedPlate)
+  await seedThumb.click()
+  const ill = page.getByRole('dialog', { name: `Ilustrasi truk ${seedPlate}` })
+  await expect(ill).toBeVisible()
+  await expect(ill.getByRole('img', { name: `Ilustrasi truk ${seedPlate}` }).locator('text')).toHaveText(seedPlate)
+  await page.keyboard.press('Escape')
+  await expect(ill).toBeHidden()
 
   // baris contoh dari seed tidak bisa diubah
   // "Data contoh" disebut sekali di keterangan tabel, tidak per baris

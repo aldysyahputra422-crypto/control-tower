@@ -13,12 +13,38 @@ async function fillDriver(page: Page, plate = 'l 9123 ab') {
   await expect(page.getByRole('img', { name: 'Pratinjau foto truk' })).toBeVisible()
 }
 
+/** Jumlah warna berbeda pada gambar pratinjau, dibaca lewat canvas di halaman. */
+async function previewColours(page: Page, name: string) {
+  return page.getByRole('img', { name }).evaluate(async (img: HTMLImageElement) => {
+    await img.decode()
+    const c = document.createElement('canvas')
+    c.width = img.naturalWidth; c.height = img.naturalHeight
+    const ctx = c.getContext('2d')!
+    ctx.drawImage(img, 0, 0)
+    const d = ctx.getImageData(0, 0, c.width, c.height).data
+    const set = new Set<number>()
+    for (let i = 0; i < d.length; i += 4) set.add((d[i] << 16) | (d[i + 1] << 8) | d[i + 2])
+    return set.size
+  })
+}
+
 async function pickDemo(page: Page, gudang: string) {
   const box = page.getByRole('region', { name: 'Coba kode ini' })
   await box.getByRole('button', { name: new RegExp(gudang) }).click()
 }
 
 test('kode demo SDA → DITERIMA dengan gate pass', async ({ page }) => {
+  await page.addInitScript(() => {
+    const orig = window.fetch
+    window.fetch = async (input, init) => {
+      const f = init?.body instanceof FormData ? init.body.get('photoTruck') : null
+      if (f instanceof Blob) {
+        const head = Array.from(new Uint8Array(await f.slice(0, 4).arrayBuffer()))
+        ;(window as unknown as { __sentPhoto: unknown }).__sentPhoto = { type: f.type, head }
+      }
+      return orig(input, init)
+    }
+  })
   await page.goto('/checkin')
   await expect(page.getByRole('heading', { name: 'Portal Check-In Sopir' })).toBeVisible()
   await pickDemo(page, 'Sidoarjo')
@@ -28,7 +54,16 @@ test('kode demo SDA → DITERIMA dengan gate pass', async ({ page }) => {
   await fillDriver(page)
   await expect(page.getByLabel('Plat nomor', { exact: true })).toHaveValue('L 9123 AB')
 
+  // pratinjau = gambar 3 nada (+ aksen bingkai), bukan foto asli
+  await expect(page.getByText('Foto diubah jadi gambar 3 warna sebelum dikirim. Foto asli tidak keluar dari HP Anda.')).toBeVisible()
+  expect(await previewColours(page, 'Pratinjau foto truk')).toBeLessThanOrEqual(4)
+
   await page.getByRole('button', { name: 'Daftar sekarang' }).click()
+  // berkas yang benar-benar dikirim: PNG hasil stilisasi, bukan JPEG asli
+  // (Chromium tidak membuka body multipart ke Playwright, jadi dibaca dari FormData di halaman)
+  const sent = await page.evaluate(() => (window as unknown as { __sentPhoto?: { type: string; head: number[] } }).__sentPhoto)
+  expect(sent?.type).toBe('image/png')
+  expect(sent?.head).toEqual([0x89, 0x50, 0x4e, 0x47]) // tanda tangan PNG, bukan FF D8 FF (JPEG)
 
   await expect(page.getByRole('heading', { name: 'DITERIMA' })).toBeVisible()
   await expect(page.getByTestId('gate-pass')).toHaveText(/^GP-SDA-\d{6}-[12]$/)
@@ -90,7 +125,7 @@ test('alternatif cadangan (gudang lain) → kode booking dikosongkan', async ({ 
   await expect(page.getByLabel('Gudang tujuan', { exact: true }).locator('option:checked')).toContainText(gudang)
 })
 
-test('foto kamera > 5 MB dikompres dulu, bukan ditolak', async ({ page }, info) => {
+test('foto kamera > 5 MB diubah jadi gambar 3 warna yang kecil, bukan ditolak', async ({ page }, info) => {
   const big = info.outputPath('besar.jpg')
   const w = 3000, h = 3000
   const noise = Buffer.alloc(w * h * 3)
@@ -104,6 +139,17 @@ test('foto kamera > 5 MB dikompres dulu, bukan ditolak', async ({ page }, info) 
   await expect(page.getByText('Ukuran foto maksimal 5 MB.')).toHaveCount(0)
   const size = await page.getByText(/ketuk untuk ganti/).innerText()
   expect(size).not.toMatch(/^([5-9]|\d\d),?\d* MB/)
+  expect(await previewColours(page, 'Pratinjau foto truk')).toBeLessThanOrEqual(4)
+})
+
+test('foto yang tidak bisa dibaca browser → pesan ambil ulang, foto asli tidak dipakai', async ({ page }) => {
+  await page.goto('/checkin')
+  await page.getByLabel('Foto truk & plat nomor', { exact: true }).setInputFiles({
+    name: 'IMG_0001.heic', mimeType: 'image/heic', buffer: Buffer.from('bukan gambar yang bisa dibaca'),
+  })
+  await expect(page.getByText('Format foto tidak didukung, ambil ulang dengan kamera.')).toBeVisible()
+  await expect(page.getByText('Foto siap dikirim')).toHaveCount(0)
+  await expect(page.getByRole('img', { name: 'Pratinjau foto truk' })).toHaveCount(0)
 })
 
 test('kode salah → pesan di bawah field kode', async ({ page }) => {

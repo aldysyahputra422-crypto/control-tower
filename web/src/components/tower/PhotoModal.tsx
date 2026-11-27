@@ -1,18 +1,20 @@
 'use client'
 
 import { useEffect, useRef } from 'react'
+import { TruckIllustration } from './TruckIllustration'
 
 export type PhotoTarget = {
   plate: string
   caption: string
-  truckKey: string
+  /** null = data contoh tanpa foto → ilustrasi vektor truk dengan platnya. */
+  truckKey: string | null
   docKey: string | null
 }
 
 const src = (key: string) => `/api/photos/${encodeURIComponent(key)}`
 
 /**
- * Foto ukuran penuh dalam dialog modal bawaan browser:
+ * Foto ukuran penuh (atau ilustrasi untuk data contoh) dalam dialog modal bawaan browser:
  * Esc menutup, halaman di belakang tidak bisa difokus (inert), fokus kembali ke thumbnail.
  */
 export function PhotoModal({ photo, onClose }: { photo: PhotoTarget | null; onClose: () => void }) {
@@ -37,7 +39,9 @@ export function PhotoModal({ photo, onClose }: { photo: PhotoTarget | null; onCl
         <div className="p-5 md:p-6">
           <div className="flex items-start justify-between gap-4">
             <div className="min-w-0">
-              <h2 id="photo-modal-title" className="text-[18px] font-medium">Foto truk {photo.plate}</h2>
+              <h2 id="photo-modal-title" className="text-[18px] font-medium">
+                {photo.truckKey ? 'Foto truk' : 'Ilustrasi truk'} {photo.plate}
+              </h2>
               <p className="mt-0.5 text-[13px] text-muted">{photo.caption}</p>
             </div>
             <button
@@ -50,15 +54,22 @@ export function PhotoModal({ photo, onClose }: { photo: PhotoTarget | null; onCl
             </button>
           </div>
           <div className={`mt-4 grid gap-3 ${photo.docKey ? 'md:grid-cols-2' : ''}`}>
-            <figure>
-              {/* eslint-disable-next-line @next/next/no-img-element -- foto privat lewat API, bukan aset statis */}
-              <img
-                src={src(photo.truckKey)}
-                alt={`Foto truk dan plat nomor ${photo.plate}, ukuran penuh`}
-                className="max-h-[70vh] w-full rounded-card bg-raised object-contain"
-              />
-              <figcaption className="mt-1.5 text-[12px] text-muted">Truk &amp; plat nomor</figcaption>
-            </figure>
+            {photo.truckKey ? (
+              <figure>
+                {/* eslint-disable-next-line @next/next/no-img-element -- foto privat lewat API, bukan aset statis */}
+                <img
+                  src={src(photo.truckKey)}
+                  alt={`Foto truk dan plat nomor ${photo.plate}, ukuran penuh`}
+                  className="mx-auto block max-h-[70vh] max-w-full object-contain"
+                />
+                <figcaption className="mt-1.5 text-[12px] text-muted">Truk &amp; plat nomor · diubah jadi gambar 3 warna di HP sopir</figcaption>
+              </figure>
+            ) : (
+              <figure>
+                <TruckIllustration plate={photo.plate} className="aspect-[7/5] max-h-[70vh] w-full rounded-card" />
+                <figcaption className="mt-1.5 text-[12px] text-muted">Data contoh tanpa foto: ilustrasi dengan plat nomornya</figcaption>
+              </figure>
+            )}
             {photo.docKey ? (
               <figure>
                 {/* eslint-disable-next-line @next/next/no-img-element -- foto privat lewat API */}
