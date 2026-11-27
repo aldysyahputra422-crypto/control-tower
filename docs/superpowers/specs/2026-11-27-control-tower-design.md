@@ -220,6 +220,16 @@ Silakan daftar ulang di {link portal}. Terima kasih, Pak.
 - Tanpa emoji, tanpa gradien hiasan. Teks memakai satuan nyata (karton, palet, °C, jam, Rp).
 - Setiap kartu punya keadaan kosong, memuat, dan error yang ditulis dengan bahasa jelas.
 
+### 10.5 Keterbacaan untuk orang awam (syarat tambahan pemilik, 27 Nov 2026)
+Target: orang awam memahami **seluruh** elemen dasbor dalam **< 5 menit**, dengan kualitas setara produk perusahaan internasional.
+- **Tidak ada ikon tanpa label.** Rail navigasi menampilkan teks di bawah/samping ikon (atau label selalu terlihat saat lebar layar cukup).
+- **Warna tidak pernah jadi satu-satunya penanda.** Status FEFO selalu disertai kata ("Aman", "Waspada", "Kritis", "Expired") dan bentuk/ikon kecil; suhu "Normal"/"Menyimpang" ditulis, bukan hanya titik warna.
+- **Setiap angka punya konteks:** satuan, pembanding (target / periode lalu), dan arah baik-buruk ("lebih rendah lebih baik").
+- **Setiap istilah teknis** (FEFO, Value at Risk, Lead Time, Demurrage, Cycle Count, Gate Pass, Surat Jalan) punya keterangan satu kalimat di kartu dan penjelasan lengkap lewat tombol "?" (popover yang bisa diakses keyboard).
+- **Panel "Cara membaca dasbor ini"** (bisa ditutup, diingat lewat localStorage) berisi 4–5 langkah singkat, plus satu legenda warna global.
+- **Konsistensi:** satu format Rupiah, satu format tanggal Indonesia, satu set warna status, satu gaya ikon garis, satu keluarga huruf.
+- **Uji keterbacaan:** agen penguji baru tanpa konteks diberi screenshot dasbor dan harus menjawab 10 pertanyaan awam (mis. "Gudang mana paling berisiko rugi?", "Berapa truk yang masih bisa datang ke Mojokerto hari ini?", "Apa arti kotak hitam?") dengan benar ≥ 9/10; ditambah uji ke 3 orang nyata oleh pemilik.
+
 ## 11. Kualitas dan pengujian
 
 - Uji unit: kategori FEFO, Value at Risk, rumus KPI, pencarian alternatif slot, perhitungan advisor.
