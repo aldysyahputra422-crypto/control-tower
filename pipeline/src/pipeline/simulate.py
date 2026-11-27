@@ -8,9 +8,16 @@ Keputusan implementer (yang tidak ditetapkan brief):
 - Keacakan: setiap komponen memakai `np.random.default_rng([seed, k])` sendiri, sehingga mengubah satu
   komponen tidak menggeser angka acak komponen lain. Tidak ada iterasi atas `set`.
 - Lead time: `actual_hours = target_hours × ratio`, ratio diambil acak dari `delay_ratio_profile`
+  (dibatasi pita keandalan rute, lihat di bawah)
   (DataCo) atau, tanpa DataCo, lognormal median 1,1 (σ = 0,25) di-clip [0,6; 2,5]. Truk berangkat
   `target_hours + U(0; 0,75) jam` sebelum awal slot (08.00 / 13.00), lalu tiba `actual_hours` kemudian
   (dibulatkan ke menit).
+- Pita keandalan rute: tiap rute mengambil ratio hanya dari jendela kuantil tetap distribusi empiris
+  (DataCo, atau fallback), sehingga perbedaan antar-rute adalah sinyal, bukan derau. Dua rute lambat:
+  GRS-KJY (koridor terpanjang, 85 km, melintasi Surabaya lalu jalur Porong–Pasuruan) jendela q70–q100, dan
+  PDN-SBY (masuk Surabaya lewat tol Porong–Waru yang padat di jam sibuk) q50–q95. Enam rute lain di
+  jendela bawah q0–q57, makin pendek/lancar makin rendah, dengan margin di bawah ambang Advisor 1,2
+  karena jumlah trip per rute kecil (±10–35).
 - Musiman tanpa DataCo: indeks hari tetap yang ringan (Jumat tertinggi, Minggu terendah).
 - Permintaan rata-rata (karton/hari) = basis kategori SKU × skala gudang × lognormal(0; 0,25);
   harian = rata-rata × musiman × lognormal(0; 0,15), dibulatkan.
@@ -60,6 +67,17 @@ WH = list(WAREHOUSES)  # urutan tetap: KJY, SDA, MJK, SBY
 FAC = list(FACTORIES)  # PDN, GRS
 SKU_BY_CODE = {s.code: s for s in SKUS}
 
+# jendela kuantil (bawah, atas) distribusi ratio per rute; lihat docstring untuk alasannya
+ROUTE_RATIO_BAND = {
+    "GRS-KJY": (0.70, 1.00),
+    "PDN-SBY": (0.50, 0.95),
+    "GRS-MJK": (0.12, 0.57),
+    "PDN-MJK": (0.10, 0.55),
+    "GRS-SDA": (0.08, 0.52),
+    "PDN-SDA": (0.05, 0.50),
+    "GRS-SBY": (0.03, 0.48),
+    "PDN-KJY": (0.00, 0.45),
+}
 FALLBACK_RATIO_MEDIAN = 1.1
 FALLBACK_RATIO_SIGMA = 0.25
 FALLBACK_SEASONALITY = {0: 1.03, 1: 0.98, 2: 0.97, 3: 1.00, 4: 1.07, 5: 1.03, 6: 0.92}
@@ -423,6 +441,9 @@ def _bookings_shipments(anchor: date, seed: int, ratios: np.ndarray, routes: pd.
     target = {(r.factory_code, r.warehouse_code): r.target_hours for r in routes.itertuples()}
     first, last = _d(anchor, -HISTORY_DAYS + 1), _d(anchor, HORIZON_DAYS)
     created_cap = _at(_d(anchor, -1), time(21, 59, 59))
+    pool = np.sort(ratios)
+    band = {r: (int(lo * len(pool)), max(int(lo * len(pool)) + 1, int(hi * len(pool))))
+            for r, (lo, hi) in ROUTE_RATIO_BAND.items()}
 
     bookings, shipments = [], []
     booked_plates: dict[date, list[str]] = {}
@@ -452,7 +473,8 @@ def _bookings_shipments(anchor: date, seed: int, ratios: np.ndarray, routes: pd.
                 dep = arr = None
                 th = target[fac, w]
                 if status in ("tiba", "selesai"):
-                    ratio = float(rng.choice(ratios))
+                    lo, hi = band[f"{fac}-{w}"]
+                    ratio = float(pool[int(rng.integers(lo, hi))])
                     dep_dt = _at(d, SLOT_START[slot]) - timedelta(hours=th + rng.uniform(0, 0.75))
                     dep_dt = dep_dt.replace(second=0, microsecond=0)
                     arr_dt = dep_dt + timedelta(minutes=round(th * ratio * 60))

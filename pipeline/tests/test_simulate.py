@@ -293,3 +293,26 @@ def test_real_dataco_build():
     t = build(ANCHOR, seed=42, dataco_path=RAW)
     assert bool(t["meta"].dataco_used.iloc[0])
     assert recent_excursions(t["temperature_readings"], ANCHOR) == [("MJK", "frozen")]
+
+
+def route_mean_ratio(shipments: pd.DataFrame) -> pd.Series:
+    h = shipments[shipments.arrived_at.notna()]
+    hours = (pd.to_datetime(h.arrived_at) - pd.to_datetime(h.departed_at)).dt.total_seconds() / 3600
+    return (hours / h.target_hours).groupby(h.route_id).mean().sort_values(ascending=False)
+
+
+def assert_route_signal(shipments: pd.DataFrame) -> None:
+    m = route_mean_ratio(shipments)
+    assert len(m) == 8
+    assert 2 <= (m > 1.2).sum() <= 3, m.round(3).to_dict()
+    assert m.index[0] == "GRS-KJY", m.round(3).to_dict()
+    assert m.iloc[0] - m.iloc[4] >= 0.3, m.round(3).to_dict()  # beda jelas yang terlambat vs biasa
+
+
+def test_route_reliability_bands_fallback(tables):
+    assert_route_signal(tables["shipments"])
+
+
+@pytest.mark.skipif(not RAW.exists(), reason="DataCo belum diunduh")
+def test_route_reliability_bands_real_dataco():
+    assert_route_signal(build(ANCHOR, seed=42, dataco_path=RAW)["shipments"])
