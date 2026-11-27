@@ -24,7 +24,7 @@ function timeWIB(iso: string | null): string | null {
   return new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit' }).format(new Date(iso))
 }
 
-function BatchBox({ b }: { b: Batch }) {
+function BatchBox({ b, first }: { b: Batch; first: boolean }) {
   const tone = BOX_TONE[b.status]
   const text = batchBoxText(b)
   return (
@@ -32,6 +32,7 @@ function BatchBox({ b }: { b: Batch }) {
       <button
         type="button"
         data-batch={b.id}
+        tabIndex={first ? 0 : -1}
         aria-label={batchAriaLabel(b)}
         aria-haspopup="dialog"
         className={`relative flex h-10 w-[3.25rem] items-end justify-center rounded-[8px] pb-1.5 ring-1 ring-inset transition-transform hover:-translate-y-px focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${tone.box}`}
@@ -77,7 +78,7 @@ function WarehouseRow({ w }: { w: Wh }) {
       </div>
       {batches.length ? (
         <ul aria-label={`Batch di Gudang ${w.name}, urut sisa umur`} className="flex flex-wrap content-start gap-1.5">
-          {batches.map((b) => <BatchBox key={b.id} b={b} />)}
+          {batches.map((b, i) => <BatchBox key={b.id} b={b} first={i === 0} />)}
         </ul>
       ) : (
         <p className="self-center rounded-[16px] border border-dashed border-black/10 p-5 text-[13px] text-neutral-500">
@@ -108,9 +109,15 @@ export function FefoMatrix({ fefo, className = '' }: { fefo: TowerData['fefo']; 
           </InfoPopover>
         </div>
         <p className="text-[13px] text-neutral-500">
-          Satu kotak = satu batch · angka = sisa hari (hr) sebelum kedaluwarsa · klik kotak untuk detail
+          Satu kotak = satu batch · angka = sisa hari (hr) sebelum kedaluwarsa · klik kotak untuk detail · tombol panah untuk pindah kotak
         </p>
       </div>
+      <a
+        href="#advisor"
+        className="sr-only self-start rounded-full bg-ink px-4 py-2 text-[13px] font-medium text-white focus:not-sr-only focus:mt-3 focus:inline-flex focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+      >
+        Lewati ke Advisor
+      </a>
       <div className="mt-4">
         <Legend />
       </div>

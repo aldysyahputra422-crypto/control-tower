@@ -201,6 +201,21 @@ describe('booking API', () => {
     expect(await nf.json()).toEqual({ message: 'Booking tidak ditemukan.' })
   })
 
+  it('status: transisi tidak sah atau ganda → 409 dengan pesan muat ulang', async () => {
+    const body = await (await postBooking(formReq())).json()
+    expect(body.result).toBe('accepted')
+    const [row] = await db.select().from(t.bookings).where(eq(t.bookings.gatePass, 'GP-SDA-271126-2'))
+    const post = (status: string) => postStatus(
+      new Request('http://x', { method: 'POST', body: JSON.stringify({ status }) }), params({ id: row.id }))
+    const skip = await post('selesai') // terjadwal → selesai dilarang
+    expect(skip.status).toBe(409)
+    expect(await skip.json()).toEqual({ message: 'Status sudah berubah, muat ulang halaman.' })
+    expect((await post('tiba')).status).toBe(200)
+    expect((await post('tiba')).status).toBe(409) // klik ganda
+    expect((await post('tidak_datang')).status).toBe(409) // tiba → tidak datang dilarang
+    expect((await db.select().from(t.bookings).where(eq(t.bookings.id, row.id)))[0].status).toBe('tiba')
+  })
+
   it('status pada baris seed di mode demo → 404', async () => {
     process.env.DEMO_MODE = 'true'
     const [seedRow] = await db.select().from(t.bookings).where(eq(t.bookings.scope, 'shared')).limit(1)

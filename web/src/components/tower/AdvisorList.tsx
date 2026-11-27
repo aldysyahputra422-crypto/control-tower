@@ -19,7 +19,7 @@ export function AdvisorList({ advice, warehouses, className = '' }: {
 }) {
   const name = new Map(warehouses.map((w) => [w.code, w.name]))
   return (
-    <Card tone="soft" id="advisor" aria-labelledby="advisor-title" className={`flex flex-col ${className}`}>
+    <Card tone="soft" id="advisor" tabIndex={-1} aria-labelledby="advisor-title" className={`flex flex-col scroll-mt-4 outline-none ${className}`}>
       <div className="flex items-center gap-2">
         <CardTitle id="advisor-title">Advisor: Aksi Teratas</CardTitle>
         <InfoPopover label="Penjelasan: Advisor" title="Dari mana saran ini?">

@@ -197,14 +197,38 @@ export async function createBooking(
   })
 }
 
+/** Transisi yang sah: dari status apa saja sebuah status boleh dicapai. */
+export const STATUS_FROM: Record<BookingStatus, readonly BookingStatus[]> = {
+  terjadwal: [],
+  tiba: ['terjadwal'],
+  tidak_datang: ['terjadwal'],
+  selesai: ['tiba'],
+}
+
+export type SetStatusResult =
+  | { result: 'ok'; row: BookingRow }
+  | { result: 'not_found' }
+  | { result: 'conflict'; current: BookingStatus }
+
+/**
+ * Ubah status booking milik scope pemanggil. Update bersyarat (status asal harus sah)
+ * agar klik ganda / tab basi tidak bisa menimpa status, mis. tiba → tidak_datang.
+ */
 export async function setBookingStatus(
   id: string, scope: string, status: BookingStatus,
-): Promise<BookingRow | null> {
+): Promise<SetStatusResult> {
   if (!BOOKING_STATUSES.includes(status)) throw new Error(`status tidak dikenal: ${status}`)
-  const [row] = await db.update(bookings).set({ status })
-    .where(and(eq(bookings.id, id), eq(bookings.scope, effectiveScope(scope))))
-    .returning()
-  return row ?? null
+  const own = and(eq(bookings.id, id), eq(bookings.scope, effectiveScope(scope)))
+  const from = STATUS_FROM[status]
+  if (from.length) {
+    const [row] = await db.update(bookings).set({ status })
+      .where(and(own, inArray(bookings.status, [...from])))
+      .returning()
+    if (row) return { result: 'ok', row }
+  }
+  const [cur] = await db.select({ status: bookings.status }).from(bookings).where(own)
+  if (!cur) return { result: 'not_found' }
+  return { result: 'conflict', current: cur.status as BookingStatus }
 }
 
 export async function listBookings(

@@ -60,7 +60,14 @@ function mutasi(input: AdvisorInput, name: (code: string) => string): Advice[] {
   const sku = new Map(input.skus.map((s) => [s.code, s]))
   const out: Advice[] = []
 
-  for (const b of input.batches) {
+  // Alokasi berurutan FEFO lintas semua sumber: batch yang paling cepat kedaluwarsa dapat defisit Y lebih dulu.
+  // remaining[Y|sku] berkurang per alokasi; plannedOut[X|sku] mengurangi stok X yang masih harus habis terjual.
+  const remaining = new Map<string, number>()
+  const plannedOut = new Map<string, number>()
+  const ordered = [...input.batches].sort((a, b) =>
+    (a.expiry < b.expiry ? -1 : a.expiry > b.expiry ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+
+  for (const b of ordered) {
     const status = fefoStatus(b.expiry, input.today, b.damaged)
     if (status !== 'kuning' && status !== 'merah') continue
     const s = sku.get(b.skuCode)
@@ -71,7 +78,7 @@ function mutasi(input: AdvisorInput, name: (code: string) => string): Advice[] {
     const cumAhead = input.batches
       .filter((o) => o.warehouseCode === b.warehouseCode && o.skuCode === b.skuCode && !o.damaged
         && (o.expiry < b.expiry || (o.expiry === b.expiry && o.id <= b.id)))
-      .reduce((a, o) => a + o.qtyCartons, 0)
+      .reduce((a, o) => a + o.qtyCartons, 0) - (plannedOut.get(key(b.warehouseCode, b.skuCode)) ?? 0)
     const surplus = Math.floor(Math.min(b.qtyCartons, cumAhead - demandX * sisaHari))
     if (surplus <= 0) continue
 
@@ -80,9 +87,13 @@ function mutasi(input: AdvisorInput, name: (code: string) => string): Advice[] {
       if (w.code === b.warehouseCode) continue
       const demandY = demand.get(key(w.code, b.skuCode)) ?? 0
       if (demandY <= 0) continue
-      const stokY = stock.get(key(w.code, b.skuCode)) ?? 0
-      if (stokY / demandY >= COVER_DAYS_TARGET) continue
-      const defisit = Math.ceil(COVER_DAYS_TARGET * demandY - stokY)
+      const kY = key(w.code, b.skuCode)
+      if (!remaining.has(kY)) {
+        const stokY = stock.get(kY) ?? 0
+        remaining.set(kY, stokY / demandY >= COVER_DAYS_TARGET ? 0 : Math.ceil(COVER_DAYS_TARGET * demandY - stokY))
+      }
+      const defisit = remaining.get(kY)!
+      if (defisit <= 0) continue
       const qty = Math.min(surplus, defisit, Math.floor(demandY * sisaHari))
       if (qty <= 0) continue
       const km = input.distanceKm(b.warehouseCode, w.code)
@@ -90,6 +101,10 @@ function mutasi(input: AdvisorInput, name: (code: string) => string): Advice[] {
       if (impact > 0 && (best === null || impact > best.impact)) best = { qty, impact, y: w.code, km }
     }
     if (!best) continue
+    const kY = key(best.y, b.skuCode)
+    remaining.set(kY, remaining.get(kY)! - best.qty)
+    const kX = key(b.warehouseCode, b.skuCode)
+    plannedOut.set(kX, (plannedOut.get(kX) ?? 0) + best.qty)
 
     const habis = demandX > 0 ? `${Math.floor(cumAhead / demandX)} hari` : 'waktu yang tidak terbatas (tanpa permintaan)'
     out.push({

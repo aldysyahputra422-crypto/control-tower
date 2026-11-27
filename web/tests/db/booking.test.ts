@@ -339,11 +339,41 @@ describe('booking service', () => {
     process.env.DEMO_MODE = 'true'
     const { booking } = accepted(await createBooking(input({ warehouseCode: 'SDA', sjCode: demoSj('SDA') }), ctx('s1')))
     const upd = await setBookingStatus(booking.id, 's1', 'tiba')
-    expect(upd).toMatchObject({ id: booking.id, status: 'tiba' })
-    expect(await setBookingStatus(booking.id, 's2', 'selesai')).toBeNull()
+    expect(upd).toMatchObject({ result: 'ok', row: { id: booking.id, status: 'tiba' } })
+    expect(await setBookingStatus(booking.id, 's2', 'selesai')).toEqual({ result: 'not_found' })
     const [row] = await db.select().from(t.bookings).where(eq(t.bookings.id, booking.id))
     expect(row.status).toBe('tiba')
     await expect(setBookingStatus(booking.id, 's1', 'hilang' as never)).rejects.toThrow()
+  })
+
+  it('setBookingStatus hanya mengizinkan terjadwal→tiba, terjadwal→tidak_datang, tiba→selesai', async () => {
+    process.env.DEMO_MODE = 'true'
+    const mk = async (wh: string, plate: string) =>
+      accepted(await createBooking(input({ warehouseCode: wh, sjCode: demoSj(wh), plate }), ctx('s3'))).booking
+    const a = await mk('SDA', 'L 1 AA')
+    // terlarang dari terjadwal
+    for (const to of ['selesai', 'terjadwal'] as const) {
+      expect(await setBookingStatus(a.id, 's3', to)).toEqual({ result: 'conflict', current: 'terjadwal' })
+    }
+    expect(await setBookingStatus(a.id, 's3', 'tiba')).toMatchObject({ result: 'ok', row: { status: 'tiba' } })
+    // dari tiba: hanya selesai
+    for (const to of ['tiba', 'tidak_datang', 'terjadwal'] as const) {
+      expect(await setBookingStatus(a.id, 's3', to)).toEqual({ result: 'conflict', current: 'tiba' })
+    }
+    expect(await setBookingStatus(a.id, 's3', 'selesai')).toMatchObject({ result: 'ok', row: { status: 'selesai' } })
+    // status akhir tidak bisa diubah lagi
+    for (const to of ['tiba', 'tidak_datang', 'selesai', 'terjadwal'] as const) {
+      expect(await setBookingStatus(a.id, 's3', to)).toEqual({ result: 'conflict', current: 'selesai' })
+    }
+    const [row] = await db.select().from(t.bookings).where(eq(t.bookings.id, a.id))
+    expect(row.status).toBe('selesai')
+  })
+
+  it('setBookingStatus terjadwal→tidak_datang lalu terkunci', async () => {
+    process.env.DEMO_MODE = 'true'
+    const { booking } = accepted(await createBooking(input({ warehouseCode: 'SDA', sjCode: demoSj('SDA'), plate: 'L 2 BB' }), ctx('s4')))
+    expect(await setBookingStatus(booking.id, 's4', 'tidak_datang')).toMatchObject({ result: 'ok', row: { status: 'tidak_datang' } })
+    expect(await setBookingStatus(booking.id, 's4', 'tiba')).toEqual({ result: 'conflict', current: 'tidak_datang' })
   })
 
   afterAll(async () => { await pool.end() })

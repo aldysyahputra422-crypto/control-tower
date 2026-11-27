@@ -122,6 +122,54 @@ describe('advisor: mutasi', () => {
     expect(m[0].title).toContain('ke Sidoarjo (± 45 km)') // 45 km < 62 km
   })
 
+  test('dua batch satu SKU di X, Y kurang 58 karton → total saran ≤ 58, dampak tidak dihitung ganda', () => {
+    // SBY: demand 10/hari, stok 12 → defisit ceil(70 − 12) = 58. KJY demand 1/hari.
+    const a = buildAdvice(empty({
+      batches: [
+        { id: 'B-1', skuCode: 'YOG', warehouseCode: 'KJY', qtyCartons: 60, expiry: addDays(TODAY, 18), damaged: false },
+        { id: 'B-2', skuCode: 'YOG', warehouseCode: 'KJY', qtyCartons: 60, expiry: addDays(TODAY, 27), damaged: false },
+      ],
+      avgDailyDemand: [
+        { warehouseCode: 'KJY', skuCode: 'YOG', cartons: 1 },
+        { warehouseCode: 'SBY', skuCode: 'YOG', cartons: 10 },
+      ],
+      stock: [
+        { warehouseCode: 'KJY', skuCode: 'YOG', cartons: 120 },
+        { warehouseCode: 'SBY', skuCode: 'YOG', cartons: 12 },
+      ],
+    }))
+    const m = a.filter((x) => x.kind === 'mutasi')
+    const qty = m.map((x) => Number(x.title.match(/Pindahkan (\d+) karton/)![1]))
+    expect(qty.reduce((p, q) => p + q, 0)).toBeLessThanOrEqual(58)
+    // B-1 (lebih dulu kedaluwarsa) dapat surplus-nya 42; B-2 hanya sisa defisit 16
+    expect(m.map((x) => x.title.match(/batch (B-\d)/)![1]).sort()).toEqual(['B-1', 'B-2'])
+    expect(m.find((x) => x.title.includes('B-1'))!.title).toContain('Pindahkan 42 karton')
+    expect(m.find((x) => x.title.includes('B-2'))!.title).toContain('Pindahkan 16 karton')
+    expect(m.reduce((p, x) => p + x.impactRp, 0)).toBe(58 * 150_000 - 58 * 62 * 120)
+  })
+
+  test('dua sumber berebut defisit SBY yang sama → batch yang paling cepat kedaluwarsa didahulukan', () => {
+    const a = buildAdvice(empty({
+      batches: [
+        { id: 'K-1', skuCode: 'YOG', warehouseCode: 'KJY', qtyCartons: 100, expiry: addDays(TODAY, 20), damaged: false },
+        { id: 'S-1', skuCode: 'YOG', warehouseCode: 'SDA', qtyCartons: 100, expiry: addDays(TODAY, 10), damaged: false },
+      ],
+      avgDailyDemand: [
+        { warehouseCode: 'KJY', skuCode: 'YOG', cartons: 1 },
+        { warehouseCode: 'SDA', skuCode: 'YOG', cartons: 1 },
+        { warehouseCode: 'SBY', skuCode: 'YOG', cartons: 10 },
+      ],
+      stock: [
+        { warehouseCode: 'KJY', skuCode: 'YOG', cartons: 100 },
+        { warehouseCode: 'SDA', skuCode: 'YOG', cartons: 100 },
+        { warehouseCode: 'SBY', skuCode: 'YOG', cartons: 12 },
+      ],
+    }))
+    const m = a.filter((x) => x.kind === 'mutasi')
+    expect(m).toHaveLength(1)
+    expect(m[0].title).toBe('Pindahkan 58 karton Yoghurt Stroberi 200 ml (batch S-1) dari Sidoarjo ke Surabaya (± 25 km)')
+  })
+
   test('Y dengan cover ≥ 7 hari tidak dipilih', () => {
     const a = buildAdvice(fixtureMutasi({
       stock: [

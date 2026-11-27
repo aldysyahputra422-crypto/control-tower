@@ -45,7 +45,7 @@ function StatusChip({ status }: { status: BookingStatus }) {
   )
 }
 
-function WaCell({ row, busy, onResend }: { row: Row; busy: boolean; onResend: () => void }) {
+function WaCell({ row, busy, locked, onResend }: { row: Row; busy: boolean; locked: boolean; onResend: () => void }) {
   const word = WA_STATUS[row.waStatus] ?? row.waStatus
   const failed = row.waStatus === 'gagal'
   return (
@@ -55,7 +55,7 @@ function WaCell({ row, busy, onResend }: { row: Row; busy: boolean; onResend: ()
         {word}
       </span>
       {failed && row.editable ? (
-        <button type="button" disabled={busy} onClick={onResend} className={smallBtn}>
+        <button type="button" disabled={locked} onClick={onResend} className={smallBtn}>
           {busy ? 'Mengirim…' : 'Kirim ulang'}
         </button>
       ) : null}
@@ -66,14 +66,14 @@ function WaCell({ row, busy, onResend }: { row: Row; busy: boolean; onResend: ()
 const smallBtn = 'inline-flex h-8 items-center whitespace-nowrap rounded-full bg-card px-3 text-[12px] font-medium text-ink ring-1 ring-black/15 ring-inset hover:bg-card-soft disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink'
 const primaryBtn = 'inline-flex h-8 items-center whitespace-nowrap rounded-full bg-ink px-3 text-[12px] font-medium text-white hover:bg-black disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink'
 
-function Actions({ row, busy, onStatus }: { row: Row; busy: string | null; onStatus: (to: BookingStatus) => void }) {
+function Actions({ row, busy, locked, onStatus }: { row: Row; busy: string | null; locked: boolean; onStatus: (to: BookingStatus) => void }) {
   if (!row.editable) return <span className="text-[12px] leading-snug text-neutral-400">Data contoh – tidak bisa diubah</span>
   const acts = nextActions(row.status)
   if (!acts.length) return <span className="text-[12px] text-neutral-400">Tidak ada tindakan</span>
   return (
     <span className="flex flex-wrap gap-1.5">
       {acts.map((a, i) => (
-        <button key={a.to} type="button" disabled={busy !== null} onClick={() => onStatus(a.to)} className={i === 0 ? primaryBtn : smallBtn}>
+        <button key={a.to} type="button" disabled={locked} onClick={() => onStatus(a.to)} className={i === 0 ? primaryBtn : smallBtn}>
           {busy === a.to ? 'Menyimpan…' : a.label}
         </button>
       ))}
@@ -104,9 +104,16 @@ export function GateInLog({ rows, today, className = '' }: { rows: Row[]; today:
   const groups = splitGateLog(rows, today)
   const [tab, setTab] = useState<TabKey>('today')
   const [shown, setShown] = useState(PAGE)
+  // `busy` bertahan sampai data hasil router.refresh() tiba (props `rows` berganti),
+  // jadi tombol tidak aktif lagi selama status lama masih tampil.
   const [busy, setBusy] = useState<{ id: string; what: string } | null>(null)
   const [error, setError] = useState<{ id: string; msg: string } | null>(null)
-  const [, startTransition] = useTransition()
+  const [pending, startTransition] = useTransition()
+  const [seenRows, setSeenRows] = useState(rows)
+  if (seenRows !== rows) {
+    setSeenRows(rows)
+    setBusy(null)
+  }
   const [photo, setPhoto] = useState<PhotoTarget | null>(null)
   const opener = useRef<HTMLElement | null>(null)
   const tabRefs = useRef<Record<TabKey, HTMLButtonElement | null>>({ today: null, upcoming: null, past: null })
@@ -115,6 +122,7 @@ export function GateInLog({ rows, today, className = '' }: { rows: Row[]; today:
   const visible = list.slice(0, shown)
 
   const post = (row: Row, what: string, url: string, body?: object) => {
+    if (busy || pending) return
     setBusy({ id: row.id, what })
     setError(null)
     startTransition(async () => {
@@ -123,13 +131,14 @@ export function GateInLog({ rows, today, className = '' }: { rows: Row[]; today:
           method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined,
         })
         if (!res.ok) {
-          const msg = res.status === 404 ? 'Booking ini tidak bisa diubah dari sesi Anda.' : 'Gagal menyimpan. Coba lagi.'
+          const data = await res.json().catch(() => null) as { message?: string } | null
+          const msg = res.status === 409 && data?.message ? data.message
+            : res.status === 404 ? 'Booking ini tidak bisa diubah dari sesi Anda.' : 'Gagal menyimpan. Coba lagi.'
           setError({ id: row.id, msg })
         }
-        router.refresh()
+        startTransition(() => router.refresh())
       } catch {
         setError({ id: row.id, msg: 'Koneksi terputus. Coba lagi.' })
-      } finally {
         setBusy(null)
       }
     })
@@ -155,6 +164,7 @@ export function GateInLog({ rows, today, className = '' }: { rows: Row[]; today:
   }
 
   const rowBusy = (r: Row) => (busy?.id === r.id ? busy.what : null)
+  const locked = busy !== null || pending
   const rowError = (r: Row) => (error?.id === r.id ? <p role="alert" className="mt-1 text-[12px] text-ink">{error.msg}</p> : null)
   const hasLocked = visible.some((r) => !r.editable)
 
@@ -245,9 +255,9 @@ export function GateInLog({ rows, today, className = '' }: { rows: Row[]; today:
                           </td>
                           <td className="px-2 py-2"><Thumb row={r} onOpen={openPhoto(r)} /></td>
                           <td className="px-2"><StatusChip status={r.status} /></td>
-                          <td className="px-2"><WaCell row={r} busy={rowBusy(r) === 'resend'} onResend={() => resend(r)} /></td>
+                          <td className="px-2"><WaCell row={r} busy={rowBusy(r) === 'resend'} locked={locked} onResend={() => resend(r)} /></td>
                           <td className="py-2 pr-4 pl-2">
-                            <Actions row={r} busy={rowBusy(r)} onStatus={(to) => setStatus(r, to)} />
+                            <Actions row={r} busy={rowBusy(r)} locked={locked} onStatus={(to) => setStatus(r, to)} />
                             {rowError(r)}
                           </td>
                         </tr>
@@ -277,9 +287,9 @@ export function GateInLog({ rows, today, className = '' }: { rows: Row[]; today:
                       </div>
                       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-black/[0.06] pt-3">
                         <span className="flex items-center gap-2 text-[12px] text-neutral-500">
-                          WA: <WaCell row={r} busy={rowBusy(r) === 'resend'} onResend={() => resend(r)} />
+                          WA: <WaCell row={r} busy={rowBusy(r) === 'resend'} locked={locked} onResend={() => resend(r)} />
                         </span>
-                        <Actions row={r} busy={rowBusy(r)} onStatus={(to) => setStatus(r, to)} />
+                        <Actions row={r} busy={rowBusy(r)} locked={locked} onStatus={(to) => setStatus(r, to)} />
                       </div>
                       {rowError(r)}
                     </li>

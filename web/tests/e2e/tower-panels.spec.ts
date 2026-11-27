@@ -32,12 +32,21 @@ test('klik kotak merah membuka detail batch dengan nilai Rp', async ({ page }) =
 })
 
 test('advisor menampilkan saran mutasi KJY → SBY', async ({ page }) => {
+  // Semua gudang: defisit Yoghurt Stroberi di Surabaya dibagi menurut FEFO lintas sumber —
+  // batch Sidoarjo (sisa 3 hari) mendapatkannya lebih dulu, tanpa alokasi ganda.
   await page.goto('/')
+  const all = page.getByRole('region', { name: 'Advisor: Aksi Teratas' }).getByRole('listitem')
+  expect(await all.count()).toBeGreaterThan(0)
+  expect(await all.count()).toBeLessThanOrEqual(5)
+  const toSby = all.filter({ hasText: /Yoghurt Stroberi 200 ml .* ke Surabaya/ })
+  const qty = (await toSby.allInnerTexts()).map((t) => Number(t.match(/Pindahkan (\d+) karton/)![1]))
+  expect(qty.reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(58)
+  await expect(all.filter({ hasText: 'dari Sidoarjo ke Surabaya' })).toHaveCount(1)
+
+  // Filter Kejayan: saran dari sudut gudang itu → mutasi Kejayan ke Surabaya
+  await page.goto('/?gudang=KJY')
   const advisor = page.getByRole('region', { name: 'Advisor: Aksi Teratas' })
-  const cards = advisor.getByRole('listitem')
-  expect(await cards.count()).toBeGreaterThan(0)
-  expect(await cards.count()).toBeLessThanOrEqual(5)
-  const mutasi = cards.filter({ hasText: 'dari Kejayan ke Surabaya' }).first()
+  const mutasi = advisor.getByRole('listitem').filter({ hasText: 'dari Kejayan ke Surabaya' }).first()
   await expect(mutasi).toContainText('Mutasi stok')
   await expect(mutasi).toContainText(/Potensi hemat\s*Rp [\d.,]+/)
   // filter ke Mojokerto → saran KJY hilang
@@ -120,4 +129,42 @@ test('booking dari portal muncul di Log Gate-In dengan thumbnail, lalu bisa dita
   await expect(row.getByRole('button', { name: 'Tandai tiba' })).toHaveCount(0)
   await row.getByRole('button', { name: 'Selesai' }).click()
   await expect(row.getByTestId('booking-status')).toHaveText('Selesai')
+})
+
+test('matriks FEFO: satu tab stop per gudang, panah di dalam baris, tautan lewati ke Advisor', async ({ page }) => {
+  await page.goto('/')
+  const kjy = page.getByTestId('fefo-KJY').locator('[data-batch]')
+  const sda = page.getByTestId('fefo-SDA').locator('[data-batch]')
+  await expect(page.getByTestId('fefo-KJY').locator('[data-batch][tabindex="0"]')).toHaveCount(1)
+  const n = await kjy.count()
+  expect(n).toBeGreaterThan(20)
+
+  await kjy.first().focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(kjy.nth(1)).toBeFocused()
+  await expect(kjy.nth(1)).toHaveAttribute('tabindex', '0')
+  await expect(kjy.first()).toHaveAttribute('tabindex', '-1')
+  await page.keyboard.press('End')
+  await expect(kjy.nth(n - 1)).toBeFocused()
+  await page.keyboard.press('Home')
+  await expect(kjy.first()).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  const down = await page.evaluate(() => document.activeElement?.getAttribute('data-batch'))
+  expect(down).not.toBe(await kjy.first().getAttribute('data-batch'))
+  expect(await kjy.evaluateAll((els, id) => els.some((e) => e.getAttribute('data-batch') === id), down)).toBe(true)
+  await page.keyboard.press('ArrowUp')
+  await expect(kjy.first()).toBeFocused()
+
+  // Tab keluar dari baris Kejayan langsung ke kotak pertama Sidoarjo
+  await page.keyboard.press('Tab')
+  await expect(sda.first()).toBeFocused()
+
+  // tautan lewati: muncul saat difokus, memindahkan fokus ke Advisor
+  await page.getByRole('button', { name: 'Penjelasan: Matriks FEFO' }).focus()
+  await page.keyboard.press('Tab')
+  const skip = page.getByRole('link', { name: 'Lewati ke Advisor' })
+  await expect(skip).toBeFocused()
+  await expect(skip).toBeVisible()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('#advisor')).toBeFocused()
 })
