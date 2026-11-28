@@ -9,7 +9,7 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
-    "db:generate": "drizzle-kit generate",
+    "db:generate": "drizzle-kit generate && node scripts/sync-netlify-migrations.mjs",
     "db:migrate": "tsx scripts/migrate.ts",
     "db:seed": "tsx scripts/seed.ts",
     "postinstall": "sh scripts/nosync.sh",
@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "@netlify/blobs": "^11.1.12",
+    "@netlify/database": "^2.0.4",
     "csv-parse": "^7.0.3",
     "drizzle-orm": "^0.45.4",
     "geist": "^1.9.2",

@@ -10,6 +10,7 @@ import { waAccepted, waRejected } from '@/lib/domain/templates'
 import { photoStore } from '@/lib/storage/photos'
 import { scopeFromRequest } from '@/lib/session'
 import { sendWa } from '@/lib/wa/openwa'
+import { ensureSeeded } from '@/lib/demo/ensure-seeded'
 
 
 const FIELDS = ['driverName', 'phone', 'warehouseCode', 'date', 'plate', 'sjCode'] as const
@@ -17,6 +18,7 @@ const bad = (body: unknown, status = 400) => Response.json(body, { status })
 const photoError = (message: string) => bad({ result: 'invalid', reason: 'photo_invalid', message })
 
 export async function POST(req: Request) {
+  await ensureSeeded()
   let form: FormData
   try { form = await req.formData() } catch { return bad({ result: 'invalid', reason: 'bad_request', message: 'Permintaan tidak valid.' }) }
 

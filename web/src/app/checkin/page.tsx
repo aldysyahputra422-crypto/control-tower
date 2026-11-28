@@ -7,6 +7,7 @@ import { warehouses } from '@/lib/db/schema'
 import { BOOKING_HORIZON_DAYS, WAREHOUSE_ORDER } from '@/lib/domain/constants'
 import { addDays, todayWIB } from '@/lib/domain/dates'
 import { CheckinForm } from '@/components/checkin/CheckinForm'
+import { ensureSeeded } from '@/lib/demo/ensure-seeded'
 
 export const metadata: Metadata = {
   title: 'Portal Check-In Sopir · Control Tower',
@@ -19,6 +20,7 @@ const ORDER: readonly string[] = WAREHOUSE_ORDER
 
 async function Portal() {
   await connection() // tanggal WIB & DB dibaca per permintaan
+  await ensureSeeded()
   const today = todayWIB()
   const rows = await db.select({ code: warehouses.code, name: warehouses.name, city: warehouses.city }).from(warehouses)
   const rank = (c: string) => (ORDER.indexOf(c) + 1 || 99)

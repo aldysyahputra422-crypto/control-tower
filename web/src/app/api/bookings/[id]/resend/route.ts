@@ -5,9 +5,11 @@ import { UUID_PARAM } from '@/lib/booking/http'
 import { normalizePhone } from '@/lib/domain/phone'
 import { scopeFromRequest } from '@/lib/session'
 import { sendWa } from '@/lib/wa/openwa'
+import { ensureSeeded } from '@/lib/demo/ensure-seeded'
 
 
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
+  await ensureSeeded()
   const { id } = await ctx.params
   const notFound = () => Response.json({ message: 'Booking tidak ditemukan.' }, { status: 404 })
   if (!UUID_PARAM.test(id)) return notFound()

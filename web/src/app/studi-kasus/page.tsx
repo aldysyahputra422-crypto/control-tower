@@ -19,6 +19,7 @@ import { DEFAULT_FILTERS } from '@/lib/queries/filters'
 import { getTowerData } from '@/lib/queries/tower'
 import { getScope } from '@/lib/session'
 import { adviceImpact } from '@/lib/tower-view'
+import { ensureSeeded } from '@/lib/demo/ensure-seeded'
 
 export const metadata: Metadata = { title: META.title, description: META.description }
 
@@ -247,6 +248,7 @@ function Closing() {
 
 async function CaseStudy() {
   await connection() // angka dihitung per permintaan dari data yang sama dengan dasbor
+  await ensureSeeded()
   const scope = await getScope()
   const d = await getTowerData({ scope, ...DEFAULT_FILTERS, today: todayWIB() })
   const [{ n: routesTotal }] = await db.select({ n: sql<number>`count(*)::int` }).from(routes)

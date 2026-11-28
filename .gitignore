@@ -10,3 +10,4 @@ __pycache__/
 *.nosync
 .venv
 .DS_Store
+.netlify/

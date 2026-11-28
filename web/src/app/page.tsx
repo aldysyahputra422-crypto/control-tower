@@ -26,6 +26,7 @@ import { BETTER, TERMS, accuracyContext, damageContext, leadTimeContext, shareOf
 import { parseTowerFilters } from '@/lib/queries/filters'
 import { getTowerData, type TowerData } from '@/lib/queries/tower'
 import { getScope } from '@/lib/session'
+import { ensureSeeded } from '@/lib/demo/ensure-seeded'
 
 export const metadata: Metadata = {
   title: 'Control Tower · Gudang Dingin Jawa Timur',
@@ -180,6 +181,7 @@ function Dashboard({ d, demo }: { d: TowerData; demo: boolean }) {
 
 async function Tower({ searchParams }: { searchParams: SP }) {
   await connection() // tanggal WIB, cookie sandbox & DB dibaca per permintaan; tidak pernah di-cache lintas pengunjung
+  await ensureSeeded()
   const filters = parseTowerFilters(await searchParams)
   const scope = await getScope()
   const today = todayWIB()

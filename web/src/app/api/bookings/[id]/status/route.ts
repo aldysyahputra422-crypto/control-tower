@@ -1,9 +1,11 @@
 import { BOOKING_STATUSES, setBookingStatus, type BookingStatus } from '@/lib/booking/service'
 import { UUID_PARAM } from '@/lib/booking/http'
 import { scopeFromRequest } from '@/lib/session'
+import { ensureSeeded } from '@/lib/demo/ensure-seeded'
 
 
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
+  await ensureSeeded()
   const { id } = await ctx.params
   const body = await req.json().catch(() => null) as { status?: unknown } | null
   const status = body?.status

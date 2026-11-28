@@ -104,7 +104,7 @@ Baileys adalah klien WhatsApp tidak resmi: pakai nomor cadangan.
 
 | Variabel | Nilai |
 |---|---|
-| `DATABASE_URL` | connection string Postgres produksi (Neon) |
+| `DATABASE_URL` | **jangan diset** di Netlify: tanpa variabel ini aplikasi memakai Netlify Database (`@netlify/database`, `NETLIFY_DB_URL` otomatis) |
 | `DEMO_MODE` | `true` (sandbox per pengunjung; juga izin untuk reset/seed) |
 | `PHOTO_STORE` | `blobs` (foto di Netlify Blobs) |
 | `PUBLIC_PORTAL_URL` | URL publik situs |
@@ -113,8 +113,16 @@ Baileys adalah klien WhatsApp tidak resmi: pakai nomor cadangan.
 Scheduled function `web/netlify/functions/daily-reset.mts` (`0 17 * * *` UTC = 00.00 WIB) memanggil
 `dailyReset(todayWIB())`: memuat ulang seed bergeser ke hari ini dan menghapus semua foto unggahan.
 CSV seed disalin ke `web/seed/` oleh skrip `prebuild` lalu dibundel lewat `functions.included_files = ["seed/*.csv"]`
-(path di luar base seperti `../pipeline/...` tidak dijamin ikut dibundel). Migrasi awal dan `db:seed` ke
-database produksi dijalankan manual sekali (`ALLOW_SEED_RESET=1` tidak perlu bila `DEMO_MODE=true`).
+(path di luar base seperti `../pipeline/...` tidak dijamin ikut dibundel); untuk server Next.js lewat
+`outputFileTracingIncludes`.
+
+Database: Netlify Database (Postgres terkelola, di-provision karena paket `@netlify/database` ada). Skema
+diterapkan Netlify saat deploy dari `web/netlify/database/migrations/` (salinan migrasi Drizzle dengan
+nama `<timestamp>_<slug>.sql`; `npm run db:generate` menyalinnya otomatis lewat
+`scripts/sync-netlify-migrations.mjs`, jangan pernah mengubah file yang sudah diterapkan). Lokal tetap
+`DATABASE_URL` + `npm run db:migrate`. Database hosted mulai kosong: permintaan pertama (bila
+`DEMO_MODE=true` dan tabel `warehouses` kosong) menjalankan `dailyReset(todayWIB())` sekali, dengan kunci
+advisory agar aman paralel (`src/lib/demo/ensure-seeded.ts`).
 
 ## Asal data dan atribusi
 

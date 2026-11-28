@@ -5,6 +5,8 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   devIndicators: false,
   partialPrefetching: true,
+  // Seed CSV (hasil prebuild copy-seed) ikut ke server function Netlify untuk seeding awal DB kosong.
+  outputFileTracingIncludes: { "/**": ["./seed/*.csv"] },
   turbopack: {
     rules: {
       "*.css": {

@@ -2,12 +2,14 @@ import { and, asc, eq, sql } from 'drizzle-orm'
 import { db } from '@/lib/db/client'
 import { shipments, warehouses } from '@/lib/db/schema'
 import { scopeFromRequest } from '@/lib/session'
+import { ensureSeeded } from '@/lib/demo/ensure-seeded'
 
 
 export async function GET(req: Request) {
   // baca request lebih dulu agar route ini tetap dinamis (bukan diprerender saat build)
   const scope = scopeFromRequest(req)
   if (process.env.DEMO_MODE !== 'true') return Response.json([])
+  await ensureSeeded()
   const scopes = Array.from(new Set(['shared', scope]))
   const rows = await db.select({
     sjCode: shipments.sjCode, warehouseCode: shipments.warehouseCode,
