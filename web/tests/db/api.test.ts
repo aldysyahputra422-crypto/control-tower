@@ -48,6 +48,7 @@ describe('booking API', () => {
     expect(process.env.DATABASE_URL).toMatch(/control_tower_test/)
     delete process.env.DEMO_MODE
     delete process.env.OPENWA_URL; delete process.env.OPENWA_API_KEY; delete process.env.OPENWA_SESSION_ID
+    delete process.env.WA_LIVE_ALLOWED
     process.env.PHOTO_DIR = photoDir
     await loadSeed(SEED, TODAY)
     demoSjs.clear()
@@ -137,6 +138,7 @@ describe('booking API', () => {
   it('resubmit duplikat: WA tidak dikirim ulang, teks tersimpan dikembalikan, foto tidak ditulis ulang', async () => {
     process.env.DEMO_MODE = 'true'
     process.env.OPENWA_URL = 'http://wa.test'; process.env.OPENWA_API_KEY = 'k'; process.env.OPENWA_SESSION_ID = 's'
+    process.env.WA_LIVE_ALLOWED = '1' // DEMO_MODE=true: kirim sungguhan hanya dengan izin eksplisit
     const f = vi.fn(async () => new Response('{}', { status: 200 }))
     vi.stubGlobal('fetch', f)
     const first = await (await postBooking(formReq({}, S1))).json()
@@ -230,6 +232,7 @@ describe('booking API', () => {
     const body = await (await postBooking(formReq({}, S1))).json()
     const [row] = await db.select().from(t.bookings).where(eq(t.bookings.scope, S1))
     process.env.OPENWA_URL = 'http://wa.test'; process.env.OPENWA_API_KEY = 'k'; process.env.OPENWA_SESSION_ID = 's'
+    process.env.WA_LIVE_ALLOWED = '1' // DEMO_MODE=true: kirim sungguhan hanya dengan izin eksplisit
     const f = vi.fn(async () => new Response('{}', { status: 200 }))
     vi.stubGlobal('fetch', f)
     const mk = (sid: string) => new Request('http://x', { method: 'POST', ...cookie(sid) })
