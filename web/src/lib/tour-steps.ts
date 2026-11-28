@@ -16,7 +16,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
   {
     target: '[data-tour="rak"]',
     title: 'Rak FEFO per gudang',
-    body: 'Satu balok = satu kiriman. Makin kiri, makin dekat kedaluwarsa. Keluarkan balok paling kiri lebih dulu.',
+    body: 'Satu balok = satu batch (satu kelompok produksi). Makin kiri, makin dekat kedaluwarsa. Keluarkan balok paling kiri lebih dulu.',
   },
   {
     target: '[data-tour="minggu"]',

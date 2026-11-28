@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 
 type Props = {
-  /** Nama tombol untuk pembaca layar, mis. "Penjelasan: Matriks FEFO". */
+  /** Nama tombol untuk pembaca layar, mis. "Penjelasan: Rak FEFO". */
   label: string
   /** Judul popover (juga nama dialog), mis. "Apa itu FEFO?". */
   title: string

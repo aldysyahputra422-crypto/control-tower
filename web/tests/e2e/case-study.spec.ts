@@ -1,10 +1,9 @@
 import { expect, test } from '@playwright/test'
-import { VIDEO_READY } from '../../src/lib/case-study-copy'
 import { skipTour } from './helpers'
 
 test.beforeEach(({ page }) => skipTour(page))
 
-test('studi kasus: VaR sama dengan kartu di dasbor, atribusi CC BY 4.0, video tersembunyi bila belum ada, tanpa error konsol', async ({ page }) => {
+test('studi kasus: VaR sama dengan kartu di dasbor, atribusi CC BY 4.0, teks tanpa istilah teknis, tanpa error konsol', async ({ page }) => {
   const errors: string[] = []
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
   page.on('pageerror', (e) => errors.push(e.message))
@@ -17,7 +16,7 @@ test('studi kasus: VaR sama dengan kartu di dasbor, atribusi CC BY 4.0, video te
 
   await page.goto('/studi-kasus')
   await expect(page.getByRole('heading', { level: 1 })).toContainText('4 gudang produk dingin')
-  for (const name of ['Masalah', 'Pendekatan', 'Dampak di data demo', 'Asal data', 'Atribusi data', 'Keterbatasan', 'Kredit']) {
+  for (const name of ['Masalah', 'Apa yang dikerjakan gudang', 'Dampak di data demo', 'Asal data', 'Atribusi data', 'Keterbatasan', 'Kredit']) {
     await expect(page.getByRole('heading', { level: 2, name, exact: true })).toBeVisible()
   }
 
@@ -42,18 +41,19 @@ test('studi kasus: VaR sama dengan kartu di dasbor, atribusi CC BY 4.0, video te
   await expect(table.getByRole('row', { name: /Pola keterlambatan pengiriman/ })).toContainText('Asli (DataCo)')
   await expect(table.getByRole('row', { name: /Penolakan truk 30 hari/ })).toContainText('Simulasi')
 
-  // bagian video mengikuti flag VIDEO_READY (uji unit menyamakannya dengan file public/demo-wa.mp4):
-  // tanpa video, seluruh bagian (judul juga) tidak dirender
-  const videoHeading = page.getByRole('heading', { level: 2, name: 'Video demo WhatsApp' })
-  if (VIDEO_READY) {
-    await expect(page.locator('video[src="/demo-wa.mp4"]')).toBeVisible()
-    await expect(videoHeading).toBeVisible()
-  } else {
-    await expect(videoHeading).toHaveCount(0)
-    await expect(page.locator('video')).toHaveCount(0)
-  }
+  await expect(page.locator('video')).toHaveCount(0)
 
-  // tautan file asumsi menunjuk cabang yang berisi kode, bukan main
+  // teks halaman tanpa sebutan AI, istilah perangkat lunak, atau kata promosi. Di luar pemeriksaan: blok kredit dan
+  // atribusi (wajib menyebut nama proyek pihak ketiga) dan isi pesan WhatsApp (salinan persis pesan ke sopir, berisi URL situs).
+  const prose = await page.locator('main').evaluate((m) => {
+    const c = m.cloneNode(true) as HTMLElement
+    c.querySelectorAll('[aria-labelledby="kredit-h"], [data-testid="atribusi"], [data-wa-message]').forEach((e) => e.remove())
+    return c.innerText
+  })
+  expect(prose.length).toBeGreaterThan(1000)
+  expect(prose).not.toMatch(/\bAI\b|penguji|OpenWA|Baileys|sandbox|Drizzle|Vitest|Playwright|Postgres|Netlify|canggih|mulus|revolusioner|memberdayakan/i)
+
+  // tautan detail teknis (README) menunjuk cabang yang berisi kode, bukan main
   const fileLinks = page.locator('a[href*="/blob/"]')
   expect(await fileLinks.count()).toBeGreaterThan(0)
   for (const href of await fileLinks.evaluateAll((as) => as.map((a) => a.getAttribute('href')))) {

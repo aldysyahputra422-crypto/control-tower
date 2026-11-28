@@ -32,7 +32,7 @@ test('HP 390 px: tab Gate-In satu baris tanpa terpotong halaman, kode tidak pata
     expect(await tok.evaluate((e) => e.getBoundingClientRect().height <= parseFloat(getComputedStyle(e).lineHeight) + 1)).toBe(true)
   }
 
-  for (const name of ['Demurrage', 'Value at Risk', 'Matriks FEFO', 'Log Gate-In']) {
+  for (const name of ['Demurrage', 'Value at Risk', 'Rak FEFO', 'Log Gate-In']) {
     const btn = page.getByRole('button', { name: `Penjelasan: ${name}`, exact: true })
     await btn.scrollIntoViewIfNeeded()
     await btn.click()

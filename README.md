@@ -36,6 +36,27 @@ Next.js (App Router) ── /  /checkin  /studi-kasus ────────�
   (gudang, tanggal, slot); Advisor berbasis aturan (`web/src/lib/domain/advisor.ts`), tanpa ML.
 - Demo online: tiap pengunjung punya sandbox (cookie), WhatsApp tampil sebagai pratinjau.
 
+## Detail teknis di balik studi kasus
+
+Halaman `/studi-kasus` ditulis untuk orang operasional. Detail teknisnya ada di sini.
+
+- **Kuota 2 truk/gudang/hari dijaga di database.** Advisory lock Postgres per (gudang, tanggal) ditambah batasan unik
+  (gudang, tanggal, slot). Uji DB menjalankan dua pendaftaran serentak untuk slot terakhir sebanyak 20 kali: selalu
+  tepat satu yang lolos (`web/tests/db/`).
+- **Kode booking = nomor surat jalan**, berlaku rencana −1 s.d. +3 hari, jadi sopir yang ditolak bisa pindah tanggal
+  dengan surat jalan yang sama.
+- **Advisor berbasis aturan** (`web/src/lib/domain/advisor.ts`): tiap saran membawa alasan dalam angka dan nilai Rupiah;
+  mutasi stok mengisi kekurangan gudang tujuan dari batch yang paling dulu kedaluwarsa, tanpa saran ganda.
+- **Foto sopir** diubah jadi PNG 3 nada di browser sebelum diunggah (`web/src/lib/photo/stylize.ts`).
+- **Demo online**: tiap pengunjung mendapat sandbox sendiri lewat cookie (`web/src/lib/session.ts`), batas 20 percobaan
+  booking per sesi, dan WhatsApp hanya dipratinjau.
+- **WhatsApp sungguhan** berjalan lokal lewat [OpenWA](https://github.com/rmyndharis/OpenWA) dengan engine Baileys
+  (klien WhatsApp tidak resmi; pakai nomor cadangan). Teks pesan ada di `web/src/lib/domain/templates.ts`; contoh chat
+  di studi kasus dirangkai oleh fungsi yang sama (`web/src/components/case/WaChatMock.tsx`).
+- **Pengujian**: `npm test` (Vitest: unit + DB), `npm run e2e` (Playwright), `npx tsc --noEmit`, `npm run lint`.
+  Uji `web/tests/unit/copy-voice.test.ts` menjaga teks studi kasus dan dasbor bebas istilah teknis dan kalimat
+  di atas 25 kata.
+
 ## Menjalankan lokal
 
 Kebutuhan: Node 24, [uv](https://docs.astral.sh/uv/) (hanya untuk pipeline), PostgreSQL 16 atau 17.

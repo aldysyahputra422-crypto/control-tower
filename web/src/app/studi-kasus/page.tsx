@@ -8,7 +8,7 @@ import { Card } from '@/components/ui/Card'
 import { Rail } from '@/components/ui/Rail'
 import { caseStudyNumbers, type CaseStudyNumbers } from '@/lib/case-study'
 import {
-  APPROACH, ATTRIBUTION, CREDITS, HERO, IMPACT, LIMITS, LINKS, META, PROBLEM, PROVENANCE, REPO_BRANCH, REPO_URL, VIDEO, VIDEO_READY,
+  APPROACH, ATTRIBUTION, CREDITS, HERO, IMPACT, LIMITS, LINKS, META, PROBLEM, PROVENANCE, REPO_BRANCH, REPO_URL,
 } from '@/lib/case-study-copy'
 import { db } from '@/lib/db/client'
 import { routes } from '@/lib/db/schema'
@@ -171,10 +171,7 @@ function Provenance() {
         </table>
       </div>
       <p className="mt-3 text-[13px] leading-5 text-ink-2">
-        Asumsi lengkap:{' '}
-        {PROVENANCE.files.map((f, i) => (
-          <span key={f}>{i > 0 ? ', ' : ''}{REPO_URL ? <RepoLink path={f}>{f}</RepoLink> : <code className="font-mono text-[12px] text-ink">{f}</code>}</span>
-        ))}.
+        {PROVENANCE.detailsLabel} <RepoLink path={PROVENANCE.detailsPath}>{PROVENANCE.detailsLink}</RepoLink>.
       </p>
     </Section>
   )
@@ -191,19 +188,6 @@ function Attribution() {
         <a className={link} href={ATTRIBUTION.licenseUrl} rel="license">{ATTRIBUTION.license}</a>
       </p>
       <p className="mt-2 text-[13px] leading-5 text-ink-2">{ATTRIBUTION.changes}</p>
-    </section>
-  )
-}
-
-/** Hanya dirender bila VIDEO_READY (file public/demo-wa.mp4 ada); tanpa video seluruh bagian disembunyikan. */
-function Video() {
-  return (
-    <section aria-labelledby="video-h">
-      <h2 id="video-h" className="text-[16px] leading-6 font-medium text-ink">{VIDEO.heading}</h2>
-      <figure className="mt-3">
-        <video controls preload="metadata" src={VIDEO.src} className="aspect-video w-full rounded-card bg-ink" />
-        <figcaption className="mt-2 text-[13px] leading-5 text-ink-2">{VIDEO.caption}</figcaption>
-      </figure>
     </section>
   )
 }
@@ -250,9 +234,8 @@ async function CaseStudy() {
       <Approach />
       <Impact n={n} />
       <Provenance />
-      <div className={`border-t border-hairline-strong pt-8 ${VIDEO_READY ? 'grid gap-8 md:grid-cols-2' : ''}`}>
+      <div className="border-t border-hairline-strong pt-8">
         <Attribution />
-        {VIDEO_READY && <Video />}
       </div>
       <Closing />
     </div>

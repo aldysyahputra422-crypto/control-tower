@@ -106,14 +106,14 @@ export function zoneLine(z: ZoneReading): string {
 // ── advisor ────────────────────────────────────────────────────────────────────
 /** Label jenis saran dan arti angka Rupiahnya (berbeda per aturan, lihat §7.5). */
 export const ADVICE_KIND: Record<AdviceKind, { label: string; impact: string; note?: string }> = {
-  mutasi: { label: 'Mutasi stok', impact: 'Potensi hemat' },
+  mutasi: { label: 'Mutasi stok', impact: 'Bisa diselamatkan' },
   rute: { label: 'Rute lambat', impact: 'Biaya jam truk terbuang (30 hari)' },
   suhu: {
     label: 'Suhu',
-    impact: 'Nilai seluruh stok di ruang ini (semua status)',
-    note: 'Bisa lebih besar dari Value at Risk gudang: masalah suhu mengancam semua barang di ruang itu, bukan hanya yang hampir kedaluwarsa.',
+    impact: 'Nilai semua stok di ruang ini',
+    note: 'Angka ini bisa melebihi Value at Risk gudang, karena suhu yang lepas merusak semua barang di ruang itu.',
   },
-  kuota: { label: 'Kuota truk', impact: 'Potensi hemat demurrage' },
+  kuota: { label: 'Kuota truk', impact: 'Biaya menginap yang bisa dicegah' },
   akurasi: { label: 'Akurasi stok', impact: 'Nilai selisih hitung' },
 }
 
@@ -126,8 +126,8 @@ export function adviceZone(a: { kind: AdviceKind; zone?: ZoneName }): ZoneName |
 export function adviceImpact(a: { kind: AdviceKind; zone?: ZoneName }): string {
   if (a.kind !== 'suhu') return ADVICE_KIND[a.kind].impact
   const z = adviceZone(a)
-  return z === 'frozen' ? 'Nilai seluruh stok di ruang beku ini (semua status)'
-    : z === 'chilled' ? 'Nilai seluruh stok di ruang chilled ini (semua status)' : ADVICE_KIND.suhu.impact
+  return z === 'frozen' ? 'Nilai semua stok di ruang beku ini'
+    : z === 'chilled' ? 'Nilai semua stok di ruang chilled ini' : ADVICE_KIND.suhu.impact
 }
 
 // ── log gate-in ────────────────────────────────────────────────────────────────
@@ -272,35 +272,35 @@ export type Term = { label: string; title: string; hint: string; body: readonly 
 export const TERMS = {
   var: {
     label: 'Value at Risk', title: 'Apa itu Value at Risk?', plain: 'nilai terancam rugi',
-    hint: 'Nilai stok Kritis + Expired yang terancam jadi rugi.',
+    hint: 'Nilai stok Kritis dan Expired yang bisa jadi rugi.',
     body: [
       'Jumlah nilai (karton × harga pokok) semua batch Kritis (kedaluwarsa 1–30 hari lagi) dan Expired (sudah lewat atau rusak).',
-      'Stok adalah potret hari ini, jadi pembandingnya porsi dari seluruh nilai stok; lebih rendah lebih baik.',
+      'Pembandingnya porsi dari seluruh nilai stok hari ini. Makin kecil, makin baik.',
     ],
   },
   waspada: {
     label: 'Nilai waspada', title: 'Apa itu nilai waspada?',
     hint: 'Stok 31–90 hari lagi: keluarkan lebih dulu.',
     body: [
-      'Nilai stok yang kedaluwarsa 31–90 hari lagi. Belum terancam, tapi harus dikirim lebih dulu agar tidak menjadi Kritis.',
-      'Tidak dihitung di Value at Risk.',
+      'Nilai stok yang kedaluwarsa 31–90 hari lagi. Kirim lebih dulu supaya tidak turun jadi Kritis.',
+      'Angka ini tidak masuk Value at Risk.',
     ],
   },
   akurasi: {
     label: 'Akurasi stok', title: 'Apa itu akurasi stok?',
-    hint: 'Cocoknya stok di sistem dengan hitungan fisik di rak.',
+    hint: 'Stok di sistem dibanding hitungan fisik di rak.',
     body: [
       'Petugas menghitung ulang isi rak (cycle count); akurasi = 1 − selisih hitungan ÷ stok di sistem.',
-      `Target ≥ ${formatPct(KPI_LIMIT.accuracyMin)} adalah asumsi kami; di bawahnya Advisor menyarankan hitung ulang.`,
+      `Target ≥ ${formatPct(KPI_LIMIT.accuracyMin)} adalah asumsi kami; di bawah itu, jadwalkan hitung ulang.`,
       'Lebih tinggi lebih baik.',
     ],
   },
   retur: {
     label: 'Rusak/retur', title: 'Apa itu rusak/retur?',
-    hint: 'Karton rusak atau dikembalikan, dari semua karton diterima.',
+    hint: 'Karton rusak atau diretur, dibagi semua karton yang diterima.',
     body: [
-      'Karton rusak saat diterima ditambah karton yang dikembalikan, dibagi semua karton yang diterima di periode ini.',
-      `Batas wajar ≤ ${formatPct(KPI_LIMIT.damageMax)} adalah asumsi kami untuk produk dingin, bukan standar resmi.`,
+      'Karton yang rusak saat diterima ditambah karton yang diretur, dibagi semua karton yang diterima di periode ini.',
+      `Batas wajar ≤ ${formatPct(KPI_LIMIT.damageMax)} adalah asumsi kami untuk produk dingin, belum standar resmi.`,
       'Lebih rendah lebih baik.',
     ],
   },
@@ -309,40 +309,40 @@ export const TERMS = {
     hint: 'Lama truk dari pabrik sampai gudang.',
     body: [
       'Lama perjalanan truk dari berangkat di pabrik sampai tiba di gudang, dalam jam.',
-      'Target = waktu yang direncanakan per rute menurut jaraknya; garis putus-putus = rata-rata target.',
+      'Target = waktu rencana tiap rute menurut jaraknya; garis putus-putus = rata-rata target.',
       'Lebih rendah lebih baik.',
     ],
   },
   rute: {
     label: '5 rute paling lambat', title: 'Cara membaca 5 rute paling lambat',
-    hint: 'Seberapa lambat atau cepat tiap rute dibanding targetnya. Lebih rendah lebih baik.',
+    hint: 'Rute paling atas paling jauh dari target. Lebih rendah lebih baik.',
     body: [
-      'Tiap baris satu rute pabrik → gudang. Angkanya selisih rata-rata perjalanan dengan target rute itu, dalam persen.',
-      `Batang hitam penuh = lebih dari ${formatPct(LATE_ROUTE_THRESHOLD)} di atas target; rute itu juga muncul di Advisor.`,
+      'Tiap baris satu rute pabrik → gudang; angkanya selisih rata-rata perjalanan dengan target rute itu, dalam persen.',
+      `Batang hitam penuh = lebih dari ${formatPct(LATE_ROUTE_THRESHOLD)} di atas target; rute itu juga masuk daftar saran.`,
     ],
   },
   truk: {
     label: 'Truk hari ini', title: 'Kuota truk per gudang',
-    hint: 'Tiap gudang punya 2 slot bongkar per hari.',
+    hint: 'Maksimal 2 truk bongkar per gudang per hari.',
     body: [
-      'Slot = jatah jam bongkar: pagi 08.00–11.00 dan siang 13.00–16.00. Tiap gudang menerima paling banyak 2 truk pemasok per hari.',
-      'Truk ke-3 ditolak portal sopir dan diberi tanggal lain, supaya tidak datang lalu menunggu semalam (demurrage).',
+      'Slot = jatah jam bongkar: pagi 08.00–11.00 dan siang 13.00–16.00. Tiap gudang menerima paling banyak 2 truk pemasok sehari.',
+      'Portal menolak truk ketiga dan memberinya tanggal lain, jadi sopir tidak menunggu semalam (demurrage).',
     ],
   },
   demurrage: {
     label: 'Demurrage', title: 'Apa itu demurrage?', plain: 'biaya truk menginap',
-    hint: 'Biaya truk menginap yang dicegah karena truk ke-3 diberi tanggal lain.',
+    hint: 'Truk ketiga dapat tanggal lain, jadi gudang tidak membayar biaya menginap.',
     body: [
-      'Demurrage = biaya truk yang harus menginap karena belum bisa bongkar.',
-      `Angka = truk yang ditolak portal di periode ini × ${formatRupiah(DEMURRAGE_COST_PER_NIGHT)} per malam (asumsi). Lebih tinggi berarti lebih banyak biaya yang dicegah.`,
+      'Demurrage = biaya truk yang terpaksa menginap karena belum bisa bongkar.',
+      `Angka = truk yang ditolak portal di periode ini × ${formatRupiah(DEMURRAGE_COST_PER_NIGHT)} per malam (asumsi). Makin besar, makin banyak biaya yang dicegah.`,
     ],
   },
   fefo: {
-    label: 'Matriks FEFO', title: 'Apa itu FEFO?', plain: 'yang kedaluwarsa duluan, keluar duluan',
-    hint: 'Satu balok = satu batch (satu kelompok produksi). Makin ke kiri, makin dekat tanggal kedaluwarsa.',
+    label: 'Rak FEFO', title: 'Apa itu FEFO?', plain: 'yang kedaluwarsa duluan, keluar duluan',
+    hint: 'Keluarkan dari kiri. Satu balok = satu batch (satu kelompok produksi); makin kiri, makin dekat kedaluwarsa.',
     body: [
-      'FEFO = First Expired, First Out: barang yang paling cepat kedaluwarsa dikirim lebih dulu, bukan yang paling lama disimpan.',
-      'Tiap baris = rak satu gudang; satu balok = satu batch, diletakkan di tengah kelompok sisa harinya (perkiraan; klik untuk hari pasti).',
+      'FEFO = First Expired, First Out: barang yang paling cepat kedaluwarsa dikirim lebih dulu.',
+      'Tiap baris = rak satu gudang; balok diletakkan di tengah kelompok sisa harinya (klik untuk hari pastinya).',
       'Kritis + Expired = Value at Risk, yaitu nilai stok yang terancam jadi rugi.',
     ],
   },
@@ -351,33 +351,33 @@ export const TERMS = {
     hint: 'target chilled 2–8 °C, frozen ≤ −18 °C',
     body: [
       'Tiap gudang punya 2 zona dingin: Chilled 2–8 °C (susu, yoghurt, keju) dan Frozen ≤ −18 °C (es krim, makanan beku).',
-      'Normal = suhu dalam target. Menyimpang = di luar target lebih dari 30 menit dalam 24 jam terakhir; stok di zona itu perlu dicek.',
+      'Menyimpang = di luar target lebih dari 30 menit dalam 24 jam terakhir. Periksa pintu dan unit pendingin zona itu.',
     ],
   },
   minggu: {
     label: 'Tangani minggu ini', title: 'Apa yang masuk daftar ini?',
-    hint: 'Batch yang diblokir dan batch Kritis yang kedaluwarsa dalam 7 hari. Klik untuk melihat baloknya di rak.',
+    hint: 'Kerjakan ini dulu: batch diblokir, lalu Kritis yang habis dalam 7 hari. Klik baris untuk melihat baloknya.',
     body: [
-      'Batch Expired (diblokir, tidak boleh dikirim) dan batch Kritis yang kedaluwarsa dalam 7 hari: yang paling mendesak minggu ini.',
+      'Batch Expired (diblokir, jangan dikirim) dan batch Kritis yang kedaluwarsa dalam 7 hari.',
       'Angka di kotak = sisa hari sebelum kedaluwarsa.',
     ],
   },
   advisor: {
-    label: 'Advisor', title: 'Dari mana saran ini?',
-    hint: 'Saran berbasis aturan, urut dari dampak Rupiah terbesar. Cycle count = hitung ulang stok di rak.',
+    label: 'Saran tindakan', title: 'Dari mana saran ini?',
+    hint: 'Kerjakan dari atas: urutannya menurut Rupiah yang bisa diselamatkan. Cycle count = hitung ulang stok di rak.',
     body: [
-      'Saran dibuat dari aturan tetap yang bisa diperiksa (bukan AI), maksimal 5, diurutkan dari dampak Rupiah terbesar.',
-      `Rupiah = perkiraan dampak, mis. untuk mutasi: nilai stok terselamatkan − ongkos angkut (${formatRupiah(TRANSPORT_COST_PER_CARTON_KM)}/karton/km).`,
-      'Cycle count = menghitung ulang stok fisik di rak untuk dicocokkan dengan sistem.',
+      'Saran keluar dari aturan tetap yang bisa diperiksa, paling banyak 5, urut dari dampak Rupiah terbesar.',
+      `Rupiah = perkiraan dampak; untuk mutasi: nilai stok yang terselamatkan dikurangi ongkos angkut (${formatRupiah(TRANSPORT_COST_PER_CARTON_KM)}/karton/km).`,
+      'Cycle count = menghitung ulang stok fisik di rak lalu mencocokkannya dengan sistem.',
     ],
   },
   gate: {
     label: 'Log Gate-In', title: 'Apa itu Log Gate-In?', plain: 'truk yang masuk gudang',
-    hint: 'Truk yang mendaftar lewat portal sopir. Gate Pass = kode masuk yang ditunjukkan ke satpam.',
+    hint: 'Ubah status saat truk tiba atau selesai bongkar. Gate Pass = kode masuk yang sopir tunjukkan ke satpam.',
     body: [
       'Truk pemasok yang mendaftar bongkar; ubah statusnya saat truk tiba, selesai bongkar, atau tidak datang.',
-      'Surat Jalan = dokumen kiriman pabrik, nomornya jadi kode booking; Gate Pass = kode masuk yang diterima sopir saat disetujui.',
-      'WhatsApp "Pratinjau" = pesan tidak benar-benar dikirim (demo); foto sopir sudah diubah jadi gambar 3 warna di HP, data contoh memakai ilustrasi truk.',
+      'Surat Jalan = dokumen kiriman pabrik, nomornya jadi kode booking; Gate Pass = kode masuk yang sopir terima saat disetujui.',
+      'WhatsApp "Pratinjau" = pesan tidak benar-benar terkirim (demo); foto sopir sudah diubah jadi gambar 3 warna di HP, data contoh memakai ilustrasi truk.',
     ],
   },
   kodeBooking: {

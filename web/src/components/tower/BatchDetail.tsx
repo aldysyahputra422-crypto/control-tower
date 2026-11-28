@@ -19,9 +19,9 @@ const TAG_INK: Record<FefoStatus, string> = {
 
 const ADVICE: Record<FefoStatus, string> = {
   hijau: 'Umur simpan masih panjang. Kirim seperti biasa.',
-  kuning: 'Keluarkan batch ini lebih dulu daripada batch yang kedaluwarsanya lebih lama (prinsip FEFO).',
-  merah: 'Segera jual cepat (clearance) atau pindahkan ke gudang yang lebih cepat menjual produk ini.',
-  hitam: 'Jangan dikirim ke pelanggan. Pisahkan di area karantina lalu proses retur atau pemusnahan.',
+  kuning: 'Keluarkan lebih dulu daripada batch yang kedaluwarsanya lebih lama.',
+  merah: 'Jual cepat (clearance) atau pindahkan ke gudang yang lebih laku untuk produk ini.',
+  hitam: 'Jangan kirim ke pelanggan. Pindahkan ke karantina, lalu proses retur atau pemusnahan.',
 }
 
 /** Detail satu batch FEFO sebagai dialog modal (Esc / tombol Tutup / klik latar menutup). */

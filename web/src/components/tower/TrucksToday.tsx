@@ -31,10 +31,10 @@ export function TrucksToday({ rows, selected }: { rows: Row[]; selected: string 
                   {full ? (
                     <>
                       <span className="font-medium text-ink">Penuh {r.used}/{r.capacity}</span>
-                      <span className="text-ink-2"> · tidak ada truk lagi</span>
+                      <span className="text-ink-2"> · truk berikutnya pindah tanggal</span>
                     </>
                   ) : (
-                    <span className="text-ink-2">Sisa {r.capacity - r.used} slot ({r.capacity - r.used} truk lagi) · {r.used}/{r.capacity} terisi</span>
+                    <span className="text-ink-2">Sisa {r.capacity - r.used} slot · {r.used}/{r.capacity} terisi</span>
                   )}
                 </span>
               </div>

@@ -42,7 +42,7 @@ export function AdvisorList({ advice, warehouses, fefo, className = '' }: {
   return (
     <Card id="advisor" data-tour="saran" tabIndex={-1} aria-labelledby="advisor-title" className={`flex flex-col scroll-mt-4 outline-none ${className}`}>
       <PanelHead
-        title="Advisor: aksi teratas"
+        title="Saran tindakan"
         titleId="advisor-title"
         hint={TERMS.advisor.hint}
       />
@@ -50,7 +50,7 @@ export function AdvisorList({ advice, warehouses, fefo, className = '' }: {
       {!lead ? (
         <div className="mt-4 rounded-card border border-dashed border-hairline-strong p-6">
           <p className="text-[14px] font-medium text-ink">Tidak ada tindakan mendesak hari ini.</p>
-          <p className="text-[13px] text-muted">Semua aturan terpenuhi untuk gudang dan rentang yang dipilih.</p>
+          <p className="text-[13px] text-muted">Semua aturan terpenuhi di gudang dan rentang ini.</p>
         </div>
       ) : (
         <ol className="mt-5 grid gap-x-8 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] xl:content-start">

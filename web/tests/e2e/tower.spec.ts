@@ -11,7 +11,7 @@ test('halaman utama memuat semua kartu tanpa error konsol', async ({ page }) => 
   await page.goto('/')
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Gudang Dingin Jawa Timur')
   for (const name of ['Value at Risk', 'Lead time pabrik → gudang', '5 rute paling lambat', 'Truk hari ini', 'Demurrage yang dihindari',
-    'Matriks FEFO per gudang', 'Tangani minggu ini', 'Advisor: aksi teratas', 'Log gate-in']) {
+    'Rak FEFO per gudang', 'Tangani minggu ini', 'Saran tindakan', 'Log gate-in']) {
     await expect(page.getByRole('heading', { name, exact: true })).toBeVisible()
   }
   await expect(page.getByTestId('kpi-var')).toContainText('Rp')
@@ -55,7 +55,7 @@ test('dasbor hanya punya 4 tombol "?" (FEFO, VaR, demurrage, gate-in) dan tidak 
   const btns = page.getByRole('button', { name: /^Penjelasan: / })
   await expect(btns).toHaveCount(4)
   const names = await btns.evaluateAll((els) => els.map((e) => e.getAttribute('aria-label') ?? e.textContent))
-  expect(names.sort()).toEqual(['Penjelasan: Demurrage', 'Penjelasan: Log Gate-In', 'Penjelasan: Matriks FEFO', 'Penjelasan: Value at Risk'])
+  expect(names.sort()).toEqual(['Penjelasan: Demurrage', 'Penjelasan: Log Gate-In', 'Penjelasan: Rak FEFO', 'Penjelasan: Value at Risk'])
   const orphans = await page.evaluate(() => [...document.querySelectorAll('[aria-describedby]')]
     .flatMap((e) => (e.getAttribute('aria-describedby') ?? '').split(/\s+/).filter((id) => id && !document.getElementById(id))))
   expect(orphans).toEqual([])

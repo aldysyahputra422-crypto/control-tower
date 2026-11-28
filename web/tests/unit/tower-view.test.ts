@@ -84,7 +84,7 @@ describe('advisor', () => {
     expect(ADVICE_KIND.suhu.label).toBe('Suhu')
     expect(ADVICE_KIND.kuota.label).toBe('Kuota truk')
     expect(ADVICE_KIND.akurasi.label).toBe('Akurasi stok')
-    expect(ADVICE_KIND.mutasi.impact).toBe('Potensi hemat')
+    expect(ADVICE_KIND.mutasi.impact).toBe('Bisa diselamatkan')
   })
 })
 
@@ -170,15 +170,15 @@ describe('label Rp saran (round 3)', () => {
   it('tiap jenis saran punya label 2–6 kata; suhu menyebut ruangnya', async () => {
     const { ADVICE_KIND, adviceImpact, adviceZone } = await import('@/lib/tower-view')
     expect(ADVICE_KIND.akurasi.impact).toBe('Nilai selisih hitung')
-    expect(ADVICE_KIND.kuota.impact).toBe('Potensi hemat demurrage')
+    expect(ADVICE_KIND.kuota.impact).toBe('Biaya menginap yang bisa dicegah')
     const s = { kind: 'suhu' as const, title: 'Cek cold room di Gudang Mojokerto', zone: 'frozen' as const }
     expect(adviceZone(s)).toBe('frozen')
     // zona dari field Advisor, bukan dari judul
     const byTitleOnly: Pick<Advice, 'kind' | 'title'> = { kind: 'suhu', title: 'Cek cold room chilled' }
     expect(adviceZone(byTitleOnly)).toBeNull()
     expect(adviceZone({ kind: 'mutasi', zone: 'frozen' })).toBeNull()
-    expect(adviceImpact(s)).toBe('Nilai seluruh stok di ruang beku ini (semua status)')
-    expect(adviceImpact({ kind: 'mutasi' })).toBe('Potensi hemat')
+    expect(adviceImpact(s)).toBe('Nilai semua stok di ruang beku ini')
+    expect(adviceImpact({ kind: 'mutasi' })).toBe('Bisa diselamatkan')
   })
 })
 

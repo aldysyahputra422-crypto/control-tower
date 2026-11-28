@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import { TOUR_SEEN_KEY, skipTour } from './helpers'
 
 /** Tombol "?" yang tersisa di dasbor: hanya istilah yang tak punya padanan awam di judul. */
-const INFO = ['Value at Risk', 'Demurrage', 'Matriks FEFO', 'Log Gate-In']
+const INFO = ['Value at Risk', 'Demurrage', 'Rak FEFO', 'Log Gate-In']
 
 test.beforeEach(async ({ page }, info) => {
   if (!info.title.startsWith('tur:')) await skipTour(page)
@@ -35,7 +35,7 @@ test('tur: muncul di kunjungan pertama, Lanjut, Esc menutup, tidak muncul lagi s
   expect(await page.evaluate((k) => localStorage.getItem(k), TOUR_SEEN_KEY)).toBe('1')
 
   await page.reload()
-  await expect(page.getByRole('heading', { name: 'Matriks FEFO per gudang' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Rak FEFO per gudang' })).toBeVisible()
   await page.waitForTimeout(4_000) // lewat jeda mulai otomatis (≈ 2–3 dtk)
   await expect(pop).toHaveCount(0)
 

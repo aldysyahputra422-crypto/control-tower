@@ -1,5 +1,3 @@
-import { existsSync } from 'node:fs'
-import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { caseStudyNumbers } from '@/lib/case-study'
 import * as copy from '@/lib/case-study-copy'
@@ -67,10 +65,6 @@ describe('teks studi kasus', () => {
     expect(copy.ATTRIBUTION.citation).toContain('DataCo SMART SUPPLY CHAIN FOR BIG DATA ANALYSIS')
     expect(copy.ATTRIBUTION.license).toBe('CC BY 4.0')
     expect(copy.ATTRIBUTION.datasetUrl).toBe('https://data.mendeley.com/datasets/8gx2fvg2k6/5')
-  })
-
-  it('VIDEO_READY sama dengan keberadaan public/demo-wa.mp4 (flag dan file tidak boleh beda)', () => {
-    expect(copy.VIDEO_READY).toBe(existsSync(path.resolve(import.meta.dirname, '../../public', copy.VIDEO.src.slice(1))))
   })
 
   it('tabel asal data: hanya dua baris asli', () => {

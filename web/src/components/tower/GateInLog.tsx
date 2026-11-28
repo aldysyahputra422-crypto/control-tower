@@ -224,7 +224,7 @@ export function GateInLog({ counts, initial, filters, className = '' }: {
   const rowError = (r: Row) => (error?.id === r.id ? <p role="alert" className="mt-1 text-[12px] text-ink">{error.msg}</p> : null)
   const hasLocked = visible.some((r) => !r.editable)
   const shownNote = `Menampilkan ${visible.length} dari ${total} truk.`
-  const lockedNote = 'Data contoh dari seed bersama (baris tanpa tombol) tidak bisa diubah; booking Anda dari portal sopir bisa diubah.'
+  const lockedNote = 'Baris tanpa tombol adalah data contoh dan tidak bisa diubah. Booking Anda dari portal sopir bisa diubah.'
   const allEmpty = counts.today + counts.upcoming + counts.past === 0
 
   return (

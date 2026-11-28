@@ -181,12 +181,12 @@ function Dashboard({ d, demo }: { d: TowerData; demo: boolean }) {
       </Suspense>
 
       <Suspense>
-      <PanelBoundary title="Matriks FEFO per gudang" className={FEFO_CLS}>
+      <PanelBoundary title="Rak FEFO per gudang" className={FEFO_CLS}>
         <FefoRack fefo={d.fefo} today={d.today} className={FEFO_CLS} />
       </PanelBoundary>
       </Suspense>
       <Suspense>
-      <PanelBoundary title="Advisor: aksi teratas" className={ADVISOR_CLS}>
+      <PanelBoundary title="Saran tindakan" className={ADVISOR_CLS}>
         <AdvisorList advice={d.advice} warehouses={d.warehouses} fefo={d.fefo} className={ADVISOR_CLS} />
       </PanelBoundary>
       </Suspense>

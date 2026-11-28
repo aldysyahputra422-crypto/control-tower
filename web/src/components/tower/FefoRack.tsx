@@ -166,7 +166,7 @@ function RackRow({ row, trackH, first }: { row: ReturnType<typeof rackSummary>['
   )
 }
 
-/** Panel FEFO "Rak umur simpan": tiap gudang = satu rak, tiap batch = satu balok di posisi sisa umurnya. */
+/** Panel "Rak FEFO per gudang": tiap gudang = satu rak, tiap batch = satu balok di posisi sisa umurnya. */
 export function FefoRack({ fefo, today, className = '' }: { fefo: TowerData['fefo']; today: string; className?: string }) {
   const sum = rackSummary(fefo)
   const all: DetailBatch[] = fefo.flatMap((w) => w.batches.map((b) => ({ ...b, warehouseName: w.name, warehouseCode: w.code })))
@@ -189,14 +189,11 @@ export function FefoRack({ fefo, today, className = '' }: { fefo: TowerData['fef
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between lg:gap-6">
         <div className="max-w-[640px]">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-            <CardTitle id="fefo-title" className="text-[20px] leading-7">Matriks FEFO per gudang</CardTitle>
+            <CardTitle id="fefo-title" className="text-[20px] leading-7">Rak FEFO per gudang</CardTitle>
             <TermInfo term="fefo" />
             <PlainTerm text={TERMS.fefo.plain} className="text-[15px]" />
           </div>
-          <p className="mt-1 text-[14px] leading-5 text-ink-2">
-            <span className="font-medium text-ink">FEFO</span> (first expired, first out): yang paling cepat kedaluwarsa dikirim lebih
-            dulu. {TERMS.fefo.hint}
-          </p>
+          <p className="mt-1 text-[14px] leading-5 text-ink-2">{TERMS.fefo.hint}</p>
         </div>
         <div className="lg:text-right">
           <p className="text-[13px] text-ink-2">Value at Risk · terancam rugi (Kritis + Expired)</p>
@@ -212,7 +209,7 @@ export function FefoRack({ fefo, today, className = '' }: { fefo: TowerData['fef
         href="#advisor"
         className="sr-only self-start rounded-control bg-ink px-3 py-2 text-[13px] font-medium text-white focus:not-sr-only focus:mt-3 focus:inline-flex focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
       >
-        Lewati ke Advisor
+        Lewati ke saran tindakan
       </a>
 
       {fefo.length === 0 ? (
@@ -226,7 +223,7 @@ export function FefoRack({ fefo, today, className = '' }: { fefo: TowerData['fef
             <div className="min-w-[560px]">
               {/* Header pita = legenda: kata, aturan, tindakan, total */}
               <div className="mt-6 grid gap-x-6 border-b border-hairline pb-3 lg:grid-cols-[216px_minmax(0,1fr)]">
-                <p className="hidden self-end text-[12px] leading-4 text-muted lg:block">Gudang, diurutkan dari Value at Risk terbesar</p>
+                <p className="hidden self-end text-[12px] leading-4 text-muted lg:block">Gudang dengan Value at Risk terbesar di atas</p>
                 <ul aria-label="Status FEFO: legenda dan total" className="grid" style={BAND_COLS}>
                   {BAND_ORDER.map((s, i) => {
                     const m = FEFO_META[s]

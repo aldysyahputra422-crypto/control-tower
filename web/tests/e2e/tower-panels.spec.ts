@@ -10,7 +10,7 @@ const rp = async (loc: import('@playwright/test').Locator) => Number(await loc.g
 
 test('rak FEFO: 4 baris, header pita = legenda, total Kritis + Expired = Value at Risk KPI', async ({ page }) => {
   await page.goto('/')
-  const fefo = page.getByRole('region', { name: 'Matriks FEFO per gudang' })
+  const fefo = page.getByRole('region', { name: 'Rak FEFO per gudang' })
   const legend = fefo.getByRole('list', { name: 'Status FEFO: legenda dan total' })
   for (const t of ['Expired', 'Kritis', '1–30 hari lagi', 'Mutasi atau clearance', 'Waspada', 'Aman', 'Kirim normal']) await expect(legend).toContainText(t)
 
@@ -38,7 +38,7 @@ test('rak FEFO: 4 baris, header pita = legenda, total Kritis + Expired = Value a
 
 test('klik balok Kritis membuka callout ber-stempel, lalu detail batch dengan nilai Rp', async ({ page }) => {
   await page.goto('/')
-  const fefo = page.getByRole('region', { name: 'Matriks FEFO per gudang' })
+  const fefo = page.getByRole('region', { name: 'Rak FEFO per gudang' })
   const block = fefo.locator('[data-band="merah"]').first()
   const label = (await block.getAttribute('aria-label'))!
   const [, batchId, sku] = label.match(/^Batch (B-\d+), ([^,]+),/)!
@@ -176,7 +176,7 @@ test('advisor menampilkan saran mutasi KJY → SBY', async ({ page }) => {
   // Semua gudang: defisit Yoghurt Stroberi di Surabaya dibagi menurut FEFO lintas sumber —
   // batch Sidoarjo (sisa 3 hari) mendapatkannya lebih dulu, tanpa alokasi ganda.
   await page.goto('/')
-  const all = page.getByRole('region', { name: 'Advisor: aksi teratas' }).getByRole('listitem')
+  const all = page.getByRole('region', { name: 'Saran tindakan' }).getByRole('listitem')
   expect(await all.count()).toBeGreaterThan(0)
   expect(await all.count()).toBeLessThanOrEqual(5)
   const toSby = all.filter({ hasText: /Yoghurt Stroberi 200 ml .* ke Surabaya/ })
@@ -186,13 +186,13 @@ test('advisor menampilkan saran mutasi KJY → SBY', async ({ page }) => {
 
   // Filter Kejayan: saran dari sudut gudang itu → mutasi Kejayan ke Surabaya
   await page.goto('/?gudang=KJY')
-  const advisor = page.getByRole('region', { name: 'Advisor: aksi teratas' })
+  const advisor = page.getByRole('region', { name: 'Saran tindakan' })
   const mutasi = advisor.getByRole('listitem').filter({ hasText: 'dari Kejayan ke Surabaya' }).first()
   await expect(mutasi).toContainText('Mutasi stok')
-  await expect(mutasi).toContainText(/Potensi hemat\s*Rp [\d.,]+/)
+  await expect(mutasi).toContainText(/Bisa diselamatkan\s*Rp [\d.,]+/)
   // filter ke Mojokerto → saran KJY hilang
   await page.goto('/?gudang=MJK')
-  await expect(page.getByRole('region', { name: 'Advisor: aksi teratas' })).not.toContainText('dari Kejayan ke Surabaya')
+  await expect(page.getByRole('region', { name: 'Saran tindakan' })).not.toContainText('dari Kejayan ke Surabaya')
 })
 
 test('zona frozen MJK berstatus Menyimpang', async ({ page }) => {
@@ -202,7 +202,7 @@ test('zona frozen MJK berstatus Menyimpang', async ({ page }) => {
   await expect(row.getByTestId('temp-frozen')).toContainText(/Frozen\s*−?\d+,\d °C\s*(Sempat menyimpang · kini normal|Menyimpang · masih di luar target)/)
   await expect(row.getByTestId('temp-frozen')).toContainText('di luar target lebih dari 30 menit dalam 24 jam terakhir')
   await expect(row.getByTestId('temp-chilled')).toContainText(/Chilled\s*\d+,\d °C\s*Normal/)
-  await expect(page.getByRole('region', { name: 'Matriks FEFO per gudang' })).toContainText('target chilled 2–8 °C, frozen ≤ −18 °C')
+  await expect(page.getByRole('region', { name: 'Rak FEFO per gudang' })).toContainText('target chilled 2–8 °C, frozen ≤ −18 °C')
   // filter gudang: hanya satu baris
   await page.goto('/?gudang=SDA')
   await expect(page.getByTestId('fefo-SDA')).toBeVisible()
@@ -211,7 +211,7 @@ test('zona frozen MJK berstatus Menyimpang', async ({ page }) => {
 
 test('tombol "?" FEFO bisa dibuka keyboard dan ditutup Esc', async ({ page }) => {
   await page.goto('/')
-  const btn = page.getByRole('button', { name: 'Penjelasan: Matriks FEFO' })
+  const btn = page.getByRole('button', { name: 'Penjelasan: Rak FEFO' })
   await btn.focus()
   await page.keyboard.press('Enter')
   const pop = page.getByRole('dialog', { name: 'Apa itu FEFO?' })
@@ -283,7 +283,7 @@ test('booking dari portal muncul di Log Gate-In dengan thumbnail, lalu bisa dita
 
   // baris contoh dari seed tidak bisa diubah
   // "Data contoh" disebut sekali di keterangan tabel, tidak per baris
-  await expect(log.locator('caption')).toContainText('Data contoh dari seed bersama')
+  await expect(log.locator('caption')).toContainText('Baris tanpa tombol adalah data contoh')
   await expect(log.locator('tbody')).not.toContainText('Data contoh – tidak bisa diubah')
 
   await row.getByRole('button', { name: 'Tandai tiba' }).click()
@@ -295,7 +295,7 @@ test('booking dari portal muncul di Log Gate-In dengan thumbnail, lalu bisa dita
 
 test('rak FEFO: satu tab stop per gudang, panah di dalam rak, Enter membuka callout, tautan lewati ke Advisor', async ({ page }) => {
   await page.goto('/')
-  const fefo = page.getByRole('region', { name: 'Matriks FEFO per gudang' })
+  const fefo = page.getByRole('region', { name: 'Rak FEFO per gudang' })
   const rowIds = await fefo.locator('[data-testid^="fefo-"]:not([data-testid^="fefo-var"])').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')!))
   const first = page.getByTestId(rowIds[0]).locator('[data-batch]')
   const second = page.getByTestId(rowIds[1]).locator('[data-batch]')
@@ -304,7 +304,7 @@ test('rak FEFO: satu tab stop per gudang, panah di dalam rak, Enter membuka call
   expect(n).toBeGreaterThan(20)
 
   // Tab masuk ke rak pertama: fokus di balok paling kiri (paling mendesak)
-  await page.getByRole('button', { name: 'Penjelasan: Matriks FEFO' }).focus()
+  await page.getByRole('button', { name: 'Penjelasan: Rak FEFO' }).focus()
   await page.keyboard.press('Tab') // tautan lewati
   await page.keyboard.press('Tab')
   await expect(first.first()).toBeFocused()
@@ -344,9 +344,9 @@ test('rak FEFO: satu tab stop per gudang, panah di dalam rak, Enter membuka call
   await expect(second.first()).toBeFocused()
 
   // tautan lewati: muncul saat difokus, memindahkan fokus ke Advisor
-  await page.getByRole('button', { name: 'Penjelasan: Matriks FEFO' }).focus()
+  await page.getByRole('button', { name: 'Penjelasan: Rak FEFO' }).focus()
   await page.keyboard.press('Tab')
-  const skip = page.getByRole('link', { name: 'Lewati ke Advisor' })
+  const skip = page.getByRole('link', { name: 'Lewati ke saran tindakan' })
   await expect(skip).toBeFocused()
   await expect(skip).toBeVisible()
   await page.keyboard.press('Enter')
