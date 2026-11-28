@@ -23,6 +23,7 @@ export async function seedIfEmpty(
   opts: { seedDir?: string } = {},
 ): Promise<boolean> {
   const client = await pool.connect()
+  let destroy = false
   try {
     if (!(await isEmpty(client))) return false
     await client.query('select pg_advisory_lock($1)', [SEED_LOCK])
@@ -31,10 +32,16 @@ export async function seedIfEmpty(
       await dailyReset(today, opts)
       return true
     } finally {
-      await client.query('select pg_advisory_unlock($1)', [SEED_LOCK])
+      // Bila unlock gagal, koneksi masih memegang kunci sesi: hancurkan, jangan kembalikan ke pool.
+      try {
+        await client.query('select pg_advisory_unlock($1)', [SEED_LOCK])
+      } catch (e) {
+        destroy = true
+        throw e
+      }
     }
   } finally {
-    client.release()
+    client.release(destroy)
   }
 }
 

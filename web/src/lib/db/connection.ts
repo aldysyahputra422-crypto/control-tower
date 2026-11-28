@@ -22,6 +22,7 @@ function explicitSslMode(url: string): string {
  * Lokal & test: DATABASE_URL (tidak berubah). Di Netlify: koneksi Netlify Database
  * (NETLIFY_DB_URL lewat getConnectionString()). Tidak ada keduanya: undefined
  * (pg lalu memakai default PG* env, dan query gagal dengan pesan koneksi biasa).
+ * Di Netlify (NETLIFY=true / NETLIFY_DB_URL) kegagalan getConnectionString() dilempar ulang dengan pesan jelas.
  */
 export function selectConnectionString(
   env: Env = process.env,
@@ -30,7 +31,12 @@ export function selectConnectionString(
   if (env.DATABASE_URL) return env.DATABASE_URL
   try {
     return explicitSslMode(netlify())
-  } catch {
+  } catch (e) {
+    // Di Netlify, konfigurasi DB yang hilang/salah harus gagal jelas (bukan ECONNREFUSED ke localhost).
+    if (env.NETLIFY === 'true' || env.NETLIFY_DB_URL) {
+      const reason = e instanceof Error ? e.message : String(e)
+      throw new Error(`Netlify Database tidak dapat dikonfigurasi (cek env NETLIFY_DB_URL): ${reason}`)
+    }
     return undefined
   }
 }

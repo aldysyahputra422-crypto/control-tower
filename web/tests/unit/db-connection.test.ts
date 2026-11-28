@@ -25,6 +25,18 @@ describe('selectConnectionString', () => {
   it('undefined bila tidak ada keduanya', () => {
     expect(selectConnectionString({}, fail)).toBeUndefined()
   })
+  it('di Netlify (NETLIFY=true atau NETLIFY_DB_URL) kegagalan dilempar jelas, tanpa URL', () => {
+    expect(() => selectConnectionString({ NETLIFY: 'true' }, fail)).toThrow(/Netlify Database.*not configured/)
+    const secret = 'postgres://u:secret@h/db'
+    const boom = () => { throw new Error('bad config') }
+    expect(() => selectConnectionString({ NETLIFY_DB_URL: secret }, boom)).toThrow(/bad config/)
+    try { selectConnectionString({ NETLIFY_DB_URL: secret }, boom) } catch (e) {
+      expect((e as Error).message).not.toContain('secret')
+    }
+  })
+  it('di luar Netlify kegagalan tetap undefined (perilaku lokal tidak berubah)', () => {
+    expect(selectConnectionString({ NETLIFY: 'false' }, fail)).toBeUndefined()
+  })
 })
 
 describe('migrasi Netlify Database', () => {
