@@ -143,7 +143,7 @@ function Dashboard({ d, demo }: { d: TowerData; demo: boolean }) {
         <KpiCard
           id="demurrage"
           className="md:flex-1 xl:flex-none"
-          title="Hemat demurrage"
+          title="Demurrage yang dihindari"
           plain={TERMS.demurrage.plain}
           value={<Rupiah n={kpi.demurrage.rupiah} testId="kpi-demurrage" />}
           change={demChange}

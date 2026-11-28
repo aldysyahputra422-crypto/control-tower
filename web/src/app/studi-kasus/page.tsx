@@ -1,5 +1,3 @@
-import { existsSync } from 'node:fs'
-import path from 'node:path'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { connection } from 'next/server'
@@ -11,7 +9,7 @@ import { Card } from '@/components/ui/Card'
 import { Rail } from '@/components/ui/Rail'
 import { caseStudyNumbers, type CaseStudyNumbers } from '@/lib/case-study'
 import {
-  APPROACH, ATTRIBUTION, CREDITS, HERO, IMPACT, LIMITS, LINKS, META, PROBLEM, PROVENANCE, REPO_URL, VIDEO,
+  APPROACH, ATTRIBUTION, CREDITS, HERO, IMPACT, LIMITS, LINKS, META, PROBLEM, PROVENANCE, REPO_URL, VIDEO, VIDEO_READY,
 } from '@/lib/case-study-copy'
 import { db } from '@/lib/db/client'
 import { routes } from '@/lib/db/schema'
@@ -189,7 +187,7 @@ function Attribution() {
       <p className="mt-2 text-[14px] leading-6 text-ink">{ATTRIBUTION.citation}</p>
       <p className="mt-1 text-[14px] leading-6 text-ink-2">
         <a className={link} href={ATTRIBUTION.datasetUrl}>data.mendeley.com/datasets/8gx2fvg2k6/5</a>
-        {' · DOI '}{ATTRIBUTION.doi}{' · Lisensi '}
+        {' · DOI '}<a className={link} href={ATTRIBUTION.doiUrl}>{ATTRIBUTION.doi}</a>{' · Lisensi '}
         <a className={link} href={ATTRIBUTION.licenseUrl} rel="license">{ATTRIBUTION.license}</a>
       </p>
       <p className="mt-2 text-[13px] leading-5 text-ink-2">{ATTRIBUTION.changes}</p>
@@ -253,7 +251,6 @@ async function CaseStudy() {
   const d = await getTowerData({ scope, ...DEFAULT_FILTERS, today: todayWIB() })
   const [{ n: routesTotal }] = await db.select({ n: sql<number>`count(*)::int` }).from(routes)
   const n = caseStudyNumbers(d, routesTotal)
-  const videoAvailable = existsSync(path.join(process.cwd(), 'public', VIDEO.src))
   return (
     <div className="flex flex-col gap-10">
       <Hero />
@@ -263,7 +260,7 @@ async function CaseStudy() {
       <Provenance />
       <div className="grid gap-8 border-t border-hairline-strong pt-8 md:grid-cols-2">
         <Attribution />
-        <Video available={videoAvailable} />
+        <Video available={VIDEO_READY} />
       </div>
       <Closing />
     </div>

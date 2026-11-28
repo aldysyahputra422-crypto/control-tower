@@ -20,7 +20,7 @@ export const META = {
 }
 
 export const HERO = {
-  eyebrow: 'Studi kasus · baca 2 menit',
+  eyebrow: 'Studi kasus · ringkasan 2 menit: Masalah dan Dampak',
   title: 'Control tower untuk 4 gudang produk dingin di Jawa Timur',
   lede:
     'Satu layar untuk manajer distribusi: batch mana yang segera kedaluwarsa dan berapa Rupiah nilainya, rute mana yang terlambat, dan truk mana yang boleh bongkar hari ini. Perusahaannya fiktif; pola keterlambatan dari data asli, sisanya simulasi.',
@@ -77,8 +77,8 @@ export const APPROACH = {
       body: 'Tiap pengunjung punya sandbox sendiri dan melihat pratinjau WhatsApp. Kirim WA sungguhan berjalan lokal lewat OpenWA (Baileys).',
     },
     {
-      lead: 'Keterbacaan diuji.',
-      body: 'Dua penguji AI tanpa konteks, hanya dari screenshot, menjawab 10/10 pertanyaan awam ("Gudang mana paling berisiko rugi?"). Belum menggantikan uji dengan pengguna sungguhan.',
+      lead: 'Keterbacaan diuji dua penguji AI.',
+      body: 'Keduanya tanpa konteks, hanya dari screenshot, menjawab 10/10 pertanyaan awam ("Gudang mana paling berisiko rugi?"). Belum menggantikan uji dengan pengguna sungguhan.',
     },
   ],
 }
@@ -93,7 +93,7 @@ export const IMPACT = {
       `${n.batchesAtRisk} batch Kritis (≤ 30 hari lagi) atau Expired, ${formatPct(n.valueAtRisk / n.stockValue)} dari nilai stok ${formatRupiah(n.stockValue)}.`,
   },
   demurrage: {
-    label: 'Hemat demurrage',
+    label: 'Demurrage yang dihindari (simulasi)',
     detail: (n: CaseStudyNumbers) =>
       `${n.demurrage.trucks} truk ditolak sistem dalam ${n.rangeDays} hari × ${formatRupiah(DEMURRAGE_COST_PER_NIGHT).replace(" ", "\u00a0")}/malam (asumsi biaya menginap).`,
   },
@@ -148,7 +148,7 @@ export const PROVENANCE = {
       real: false,
       note: 'Sumber KPI lead time dan validasi kode booking.',
     },
-    { data: 'Penolakan truk 30 hari', source: 'Simulasi', real: false, note: 'Sumber angka hemat demurrage.' },
+    { data: 'Penolakan truk 30 hari', source: 'Simulasi', real: false, note: 'Sumber angka demurrage yang dihindari.' },
     {
       data: 'Cycle count, rusak/retur',
       source: 'Simulasi',
@@ -166,11 +166,18 @@ export const ATTRIBUTION = {
     'Constante, F., Silva, F., & Pereira, A. (2019). DataCo SMART SUPPLY CHAIN FOR BIG DATA ANALYSIS (V5). Mendeley Data.',
   datasetUrl: 'https://data.mendeley.com/datasets/8gx2fvg2k6/5',
   doi: '10.17632/8gx2fvg2k6.5',
+  doiUrl: 'https://doi.org/10.17632/8gx2fvg2k6.5',
   license: 'CC BY 4.0',
   licenseUrl: 'https://creativecommons.org/licenses/by/4.0/',
   changes:
     'Diunduh lewat mirror Kaggle. Isinya pesanan ritel global 2015–2018, bukan produk dingin. Diolah: hanya kolom pengiriman dan pesanan, baris jadwal 0 hari dibuang, rasio dibatasi 0,6–2,5, lalu diskalakan ke rute Jawa Timur.',
 }
+
+/**
+ * true setelah `web/public/demo-wa.mp4` ditambahkan. Bukan cek file saat runtime: di Netlify folder public/
+ * tidak ada di bundel fungsi. Uji unit memastikan flag ini sama dengan keberadaan file.
+ */
+export const VIDEO_READY = false
 
 export const VIDEO = {
   heading: 'Video demo WhatsApp',

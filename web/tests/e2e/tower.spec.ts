@@ -7,7 +7,7 @@ test('halaman utama memuat semua kartu tanpa error konsol', async ({ page }) => 
 
   await page.goto('/')
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Gudang Dingin Jawa Timur')
-  for (const name of ['Value at Risk', 'Lead time pabrik → gudang', '5 rute paling lambat', 'Truk hari ini', 'Hemat demurrage',
+  for (const name of ['Value at Risk', 'Lead time pabrik → gudang', '5 rute paling lambat', 'Truk hari ini', 'Demurrage yang dihindari',
     'Matriks FEFO per gudang', 'Tangani minggu ini', 'Advisor: aksi teratas', 'Log gate-in']) {
     await expect(page.getByRole('heading', { name, exact: true })).toBeVisible()
   }

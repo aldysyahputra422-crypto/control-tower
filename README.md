@@ -28,7 +28,7 @@ Next.js (App Router) ── /  /checkin  /studi-kasus ────────�
                      ── WhatsApp: OpenWA lokal, atau pratinjau bila OPENWA_URL kosong
 ```
 
-- `pipeline/`: unduh → bersihkan → simulasi → ekspor seed (`out/seed/*.csv`, skema di `out/seed/SCHEMA.md`).
+- `pipeline/`: bersihkan CSV DataCo (diletakkan manual) → simulasi → ekspor seed (`out/seed/*.csv`, skema di `out/seed/SCHEMA.md`).
   Notebook `pipeline/notebooks/analysis.ipynb` menjelaskan pembersihan DataCo dan setiap asumsi simulasi.
 - `web/`: Next.js + Tailwind + Drizzle. Kuota dikunci dengan advisory lock Postgres + batasan unik
   (gudang, tanggal, slot); Advisor berbasis aturan (`web/src/lib/domain/advisor.ts`), tanpa ML.
@@ -67,6 +67,8 @@ uv run pytest
 uv run jupyter nbconvert --execute --to notebook --inplace notebooks/analysis.ipynb
 ```
 
+`--inplace` menimpa notebook yang di-commit (beserta output-nya); periksa `git diff` sebelum commit.
+
 **3. Web.**
 
 ```sh
@@ -90,7 +92,7 @@ ENGINE_TYPE=baileys npm run dev   # wajib baileys; API di http://localhost:2785/
 ```
 
 Buat satu sesi, scan QR dari `GET /api/sessions/{id}/qr`, lalu isi `OPENWA_URL`, `OPENWA_API_KEY`,
-`OPENWA_SESSION_ID` (dan `PUBLIC_PORTAL_URL`) di `web/.env.local`. Tanpa variabel itu pesan hanya dipratinjau.
+`OPENWA_SESSION_ID` (dan `PUBLIC_PORTAL_URL`) di `web/.env.local`. Bila salah satu dari tiga variabel OPENWA itu kosong, pesan hanya dipratinjau.
 Baileys adalah klien WhatsApp tidak resmi: pakai nomor cadangan.
 
 ## Asal data dan atribusi
@@ -105,7 +107,7 @@ Tiap rute mengambil pita kuantil tetap dari distribusi DataCo; dua rute sengaja 
 terpanjang; Pandaan → Surabaya, tol Porong–Waru yang padat).
 
 > Constante, F., Silva, F., & Pereira, A. (2019). *DataCo SMART SUPPLY CHAIN FOR BIG DATA ANALYSIS* (V5).
-> Mendeley Data. https://doi.org/10.17632/8gx2fvg2k6.5 · https://data.mendeley.com/datasets/8gx2fvg2k6/5 ·
+> Mendeley Data. DOI [10.17632/8gx2fvg2k6.5](https://doi.org/10.17632/8gx2fvg2k6.5) · https://data.mendeley.com/datasets/8gx2fvg2k6/5 ·
 > Lisensi [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 > Diunduh lewat mirror Kaggle. Diolah: hanya kolom pengiriman dan pesanan, baris jadwal 0 hari dibuang,
 > rasio dibatasi 0,6–2,5, lalu diskalakan ke rute Jawa Timur.

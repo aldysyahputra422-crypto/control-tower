@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { VIDEO_READY } from '../../src/lib/case-study-copy'
 
 test('studi kasus: VaR sama dengan kartu di dasbor, atribusi CC BY 4.0, poster video, tanpa error konsol', async ({ page }) => {
   const errors: string[] = []
@@ -30,6 +31,7 @@ test('studi kasus: VaR sama dengan kartu di dasbor, atribusi CC BY 4.0, poster v
   await expect(attr).toContainText('DataCo SMART SUPPLY CHAIN FOR BIG DATA ANALYSIS')
   await expect(attr).toContainText('Mendeley Data')
   await expect(attr.getByRole('link', { name: 'CC BY 4.0' })).toHaveAttribute('href', 'https://creativecommons.org/licenses/by/4.0/')
+  await expect(attr.getByRole('link', { name: '10.17632/8gx2fvg2k6.5' })).toHaveAttribute('href', 'https://doi.org/10.17632/8gx2fvg2k6.5')
   await expect(attr.getByRole('link', { name: /8gx2fvg2k6\/5/ })).toHaveAttribute('href', 'https://data.mendeley.com/datasets/8gx2fvg2k6/5')
 
   // tabel asal data: asli vs simulasi
@@ -37,8 +39,12 @@ test('studi kasus: VaR sama dengan kartu di dasbor, atribusi CC BY 4.0, poster v
   await expect(table.getByRole('row', { name: /Pola keterlambatan pengiriman/ })).toContainText('Asli (DataCo)')
   await expect(table.getByRole('row', { name: /Penolakan truk 30 hari/ })).toContainText('Simulasi')
 
-  // public/demo-wa.mp4 belum ada → poster
-  await expect(page.getByTestId('video-poster')).toContainText('Video demo WhatsApp menyusul')
+  // slot video mengikuti flag VIDEO_READY (uji unit menyamakannya dengan file public/demo-wa.mp4)
+  if (VIDEO_READY) {
+    await expect(page.locator('video[src="/demo-wa.mp4"]')).toBeVisible()
+  } else {
+    await expect(page.getByTestId('video-poster')).toContainText('Video demo WhatsApp menyusul')
+  }
 
   // rail menandai halaman ini (desktop); halaman tidak menggulir mendatar
   const vw = page.viewportSize()!.width
