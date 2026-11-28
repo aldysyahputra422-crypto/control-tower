@@ -25,7 +25,7 @@ DataCo (asli) ──► pipeline Python (uv) ──► seed CSV ──► Postgr
                                                           │
 Next.js (App Router) ── /  /checkin  /studi-kasus ────────┤
                      ── API: booking, kuota, foto ────────┘
-                     ── WhatsApp: OpenWA lokal, atau pratinjau bila OPENWA_URL kosong
+                     ── WhatsApp: OpenWA lokal; pratinjau bila salah satu OPENWA_URL / OPENWA_API_KEY / OPENWA_SESSION_ID kosong
 ```
 
 - `pipeline/`: bersihkan CSV DataCo (diletakkan manual) → simulasi → ekspor seed (`out/seed/*.csv`, skema di `out/seed/SCHEMA.md`).
