@@ -77,10 +77,10 @@ export function LeadTimeBars({ data, targetHours }: { data: Point[]; targetHours
   const ty = y(targetHours)
   const clash = (rows: number[], ly: number) => rows.some((r) => Math.abs(r - ly) < 14)
   const targetRows = (() => {
-    const cands = [[ty - 1, ty + 14], [ty - 16, ty - 1], [ty + 15, ty + 30]]
+    const cands = [[ty - 1, ty + 14], [ty - 16, ty - 1], [ty + 15, ty + 30], [ty - 32, ty - 17], [ty + 31, ty + 46]]
     if (hi < 0) return cands[0]
     const ly = labelY(hi)
-    return cands.find((c) => !clash(c, ly)) ?? cands[2]
+    return cands.find((c) => !clash(c, ly)) ?? cands[3]
   })()
 
   const chart = (
