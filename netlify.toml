@@ -1,9 +1,17 @@
+"$schema" = "https://open-api.netlify.com/netlify.schema.json"
+
 # Base "web": build dan functions dijalankan dari web/. Seed CSV disalin ke web/seed/ oleh
 # `prebuild` (scripts/copy-seed.mjs) karena path di luar base ("../pipeline/...") tidak dijamin
 # ikut di-bundel; included_files relatif terhadap base.
+# publish = ".next" (relatif ke base) wajib agar Next.js Runtime (@netlify/plugin-nextjs) terpasang
+# dan menyajikan SSR; tanpa itu publish default = web/ dan semua route 404.
 [build]
   base = "web"
   command = "npm run build"
+  publish = ".next"
+
+[[plugins]]
+  package = "@netlify/plugin-nextjs"
 
 [functions]
   directory = "netlify/functions"
