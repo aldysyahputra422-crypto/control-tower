@@ -28,9 +28,11 @@ Keputusan implementer (yang tidak ditetapkan brief):
   SBY hanya punya ±3 hari permintaan SKU itu.
 - Suhu: chilled setpoint ±4,5 °C, frozen ±−21 °C, siklus harian + derau; beberapa lonjakan buka-pintu
   1–2 pembacaan (bukan penyimpangan). Tepat 2 penyimpangan (≥ 4 pembacaan berturut-turut): SDA chilled
-  pada anchor−12 14.00 (11 pembacaan) dan MJK frozen pada anchor 01.30 (9 pembacaan > −18 °C), sehingga
-  MJK tampil "menyimpang" sepanjang hari anchor sejak 02.50. Pembacaan berlanjut sampai anchor 23.50;
-  aplikasi wajib menyaring `ts <= now`.
+  pada anchor−12 14.00 (11 pembacaan) dan MJK frozen mulai anchor−1 22.00 sampai anchor 00.40 (17 pembacaan
+  > −18 °C). Status zona = ≥ 4 pembacaan berturut-turut di luar target dalam 24 jam terakhir, jadi sepanjang
+  hari anchor (00.00–23.59 WIB) MJK frozen selalu "menyimpang" (00.00–00.40, masih di luar target) atau
+  "sempat menyimpang" (kini normal); lima pembacaan terakhir (00.00–00.40) masih masuk jendela sampai 23.59.
+  Pembacaan berlanjut sampai anchor 23.50; aplikasi wajib menyaring `ts <= now`.
 - Cycle count mingguan (4×/gudang, 10 SKU bergiliran); selisih dikalibrasi ke target akurasi per gudang.
 - Booking: satu booking per tanggal selalu di slot 1 (sistem mengambil slot kosong terkecil). Status
   lampau: selesai / tidak_datang (7 %) / tiba (20 % pada 3 hari terakhir, belum ditutup manajer);
@@ -326,7 +328,10 @@ def _temperatures(anchor: date, seed: int) -> pd.DataFrame:
 
     excursions = {
         ("SDA", "chilled"): (at(-12, 14, 0), [8.4, 9.1, 9.8, 10.2, 10.4, 10.1, 9.7, 9.2, 8.8, 8.5, 8.2]),
-        ("MJK", "frozen"): (at(0, 1, 30), [-17.6, -16.9, -16.0, -15.2, -14.8, -15.5, -16.4, -17.2, -17.8]),
+        ("MJK", "frozen"): (at(-1, 22, 0), [
+            -17.6, -16.9, -16.0, -15.2, -14.8, -14.5, -14.9, -15.5, -16.0,
+            -16.4, -16.8, -17.0, -17.2, -17.4, -17.6, -17.7, -17.8,
+        ]),
     }
     frames = []
     for w in WH:

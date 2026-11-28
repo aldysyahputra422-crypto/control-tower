@@ -81,7 +81,7 @@ sehingga harus dihitung ulang setelah digeser.
 |---|---|---|
 | `warehouse_code` | text | Gudang |
 | `zone` | text | `chilled` / `frozen` |
-| `ts` | timestamptz | Waktu baca tiap 10 menit, ISO +07:00, sampai anchor 23:50 (saring `ts <= now`) |
+| `ts` | timestamptz | Waktu baca tiap 10 menit, ISO +07:00, sampai anchor 23:50 (saring `ts <= now`). Demo: MJK frozen di luar target anchor−1 22:00 – anchor 00:40, sehingga sepanjang hari anchor statusnya menyimpang / sempat menyimpang |
 | `celsius` | numeric | Suhu (°C, 1 desimal) |
 
 ## `cycle_counts.csv`

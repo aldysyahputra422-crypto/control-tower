@@ -121,8 +121,9 @@ def test_temperature_grid_and_exactly_two_excursions(tables):
     assert len(runs) == 2
     mjk = [r for r in runs if r[:2] == ("MJK", "frozen")]
     assert len(mjk) == 1 and mjk[0][4] >= 5
-    # tampil "menyimpang" sepanjang hari anchor setelah dini hari
-    for hhmm in (time(4, 0), time(12, 0), time(23, 50)):
+    # mulai anchor−1 22.00, berakhir anchor 00.40: tampil menyimpang/sempat menyimpang di SEMUA jam hari anchor
+    assert mjk[0][2] == pd.Timestamp(f"{D(-1)}T22:00:00+07:00") and mjk[0][4] == 17
+    for hhmm in (time(0, 0), time(0, 30), time(4, 0), time(12, 0), time(23, 30), time(23, 59)):
         assert recent_excursions(t, ANCHOR, now=hhmm) == [("MJK", "frozen")]
 
 
