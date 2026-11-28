@@ -15,7 +15,10 @@ test('HP 390 px: tab Gate-In satu baris tanpa terpotong halaman, kode tidak pata
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(vw)
 
   // kode gate pass dan jam slot satu baris (tidak patah di tengah)
-  const card = log.getByRole('listitem').first()
+  // satu tabel; di HP tiap baris ditata jadi kartu lewat CSS (bukan daftar kedua)
+  const card = log.locator('tbody tr').first()
+  await expect(log.getByRole('table')).toHaveCount(1)
+  expect(await card.evaluate((e) => getComputedStyle(e).display)).toBe('grid')
   for (const re of [/^Gate Pass GP-/, /^\d{2}\.\d{2}–\d{2}\.\d{2}$/]) {
     const tok = card.locator('span.whitespace-nowrap').filter({ hasText: re }).first()
     await expect(tok).toBeVisible()

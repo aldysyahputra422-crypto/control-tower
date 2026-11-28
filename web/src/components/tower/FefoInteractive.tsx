@@ -1,18 +1,45 @@
 'use client'
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import { ArrowRight, ChevronRight } from 'lucide-react'
 import { BandList, type BandSel } from './BandList'
 import { ListRow } from './BatchListRow'
 import { Stamp } from '@/components/ui/Stamp'
 import { TermInfo } from '@/components/ui/TermInfo'
 import type { FefoStatus } from '@/lib/domain/fefo'
-import { bandList, type weekList } from '@/lib/fefo-rack'
+import { bandList, weekList } from '@/lib/fefo-rack'
+import { addDays } from '@/lib/domain/dates'
 import { formatDateShort, formatRupiah } from '@/lib/format'
-import { TERMS, ZONE_LABEL, batchTag } from '@/lib/tower-view'
+import { TERMS, ZONE_LABEL, batchTag, type ZoneName } from '@/lib/tower-view'
 import { BatchDetail, type DetailBatch } from './BatchDetail'
 
-type Week = ReturnType<typeof weekList<DetailBatch>>
+/** Ringkasan "Tangani minggu ini" dari server: hanya ≤ 10 baris yang langsung tampil. */
+export type WeekSummary = {
+  blocked: { count: number; valueRp: number; expired: number; damaged: number }
+  urgentCount: number; urgentValueRp: number; shown: DetailBatch[]
+  kritisCount: number; kritisValueRp: number; rest: number
+}
+
+/** Katalog SKU kecil (± 10 entri) untuk melengkapi data-* balok. */
+export type SkuCatalog = Record<string, { name: string; zone: ZoneName; cost: number }>
+type Ctx = { names: Record<string, string>; skus: SkuCatalog; today: string }
+
+/**
+ * Detail batch dari data-* balok rak + katalog SKU (server menulisnya; tidak ada array batch di props klien).
+ * Turunan sama dengan lapisan kueri: nilai = karton × harga pokok, kedaluwarsa = hari ini + sisa hari.
+ */
+function readBatch(el: HTMLElement, { names, skus, today }: Ctx): DetailBatch {
+  const d = el.dataset
+  const code = d.wh!
+  const sku = skus[d.sku!]
+  const qty = Number(d.qty)
+  const days = Number(d.days)
+  return {
+    id: d.batch!, skuCode: d.sku!, skuName: sku?.name ?? d.sku!, zone: sku?.zone ?? 'chilled', qtyCartons: qty,
+    unitCostRp: sku?.cost ?? 0, expiry: addDays(today, days), daysLeft: days, damaged: d.dmg === '1',
+    status: d.band as FefoStatus, valueRp: qty * (sku?.cost ?? 0), warehouseName: names[code] ?? code, warehouseCode: code,
+  }
+}
 
 const KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'])
 const CALLOUT_W = 312
@@ -53,19 +80,27 @@ function onArrow(e: KeyboardEvent<HTMLDivElement>) {
  * Klien tipis di atas rak yang dirender server: delegasi klik/keyboard pada `[data-batch]`, callout ber-stempel
  * di samping balok, daftar "Tangani minggu ini" (fallback keyboard untuk balok kecil), dan dialog detail batch.
  */
-export function FefoInteractive({ batches, week, children }: { batches: DetailBatch[]; week: Week; children: ReactNode }) {
-  const byId = useMemo(() => new Map(batches.map((b) => [b.id, b])), [batches])
+export function FefoInteractive({ names, skus, today, week, style, children }: {
+  names: Record<string, string>; skus: SkuCatalog; today: string; week: WeekSummary; style?: CSSProperties; children: ReactNode
+}) {
   const wrap = useRef<HTMLDivElement>(null)
   const callout = useRef<HTMLDivElement>(null)
   const opener = useRef<HTMLElement | null>(null)
-  const [open, setOpen] = useState<{ id: string; left: number; top: number } | null>(null)
+  const [open, setOpen] = useState<{ id: string; left: number; top: number; b: DetailBatch } | null>(null)
   const [detail, setDetail] = useState<DetailBatch | null>(null)
   const detailOpen = useRef(false)
-  const [all, setAll] = useState(false)
-  const [band, setBand] = useState<BandSel | null>(null)
+  // "Lihat semua": seluruh batch Kritis, dibaca dari rak saat diminta
+  const [kritis, setKritis] = useState<DetailBatch[] | null>(null)
+  const all = kritis !== null
+  const [band, setBand] = useState<{ sel: BandSel; rows: DetailBatch[] } | null>(null)
   const bandOpener = useRef<HTMLElement | null>(null)
 
   const block = useCallback((id: string) => wrap.current?.querySelector<HTMLElement>(`[data-batch="${CSS.escape(id)}"]`) ?? null, [])
+  const ctx = useMemo<Ctx>(() => ({ names, skus, today }), [names, skus, today])
+  const readAll = useCallback(
+    () => [...(wrap.current?.querySelectorAll<HTMLElement>('[data-batch]') ?? [])].map((el) => readBatch(el, ctx)),
+    [ctx],
+  )
 
   const place = useCallback((id: string) => {
     const el = block(id)
@@ -96,8 +131,9 @@ export function FefoInteractive({ batches, week, children }: { batches: DetailBa
     for (const o of wrap.current!.querySelectorAll('[data-batch][aria-expanded="true"]')) o.setAttribute('aria-expanded', 'false')
     el.setAttribute('aria-expanded', 'true')
     opener.current = from
-    setOpen(place(id))
-  }, [block, place])
+    const pos = place(id)
+    setOpen(pos ? { ...pos, b: readBatch(el, ctx) } : null)
+  }, [block, place, ctx])
 
   // fokus pindah ke callout saat dibuka; Esc / klik di luar menutup
   useLayoutEffect(() => {
@@ -117,7 +153,7 @@ export function FefoInteractive({ batches, week, children }: { batches: DetailBa
       if (callout.current?.contains(t) || t.closest('[data-batch],[data-open-batch]')) return
       close(false)
     }
-    const onResize = () => setOpen((cur) => (cur ? place(cur.id) : cur))
+    const onResize = () => setOpen((cur) => { const p = cur && place(cur.id); return cur && p ? { ...cur, ...p } : cur })
     // rak bisa digulir mendatar (layar sempit): callout ikut pindah bersama baloknya,
     // dan ditutup bila balok sudah keluar dari area rak yang terlihat
     const onScroll = (e: Event) => {
@@ -127,7 +163,7 @@ export function FefoInteractive({ batches, week, children }: { batches: DetailBa
       const r = el.getBoundingClientRect()
       const v = scroller.getBoundingClientRect()
       if (r.right < v.left || r.left > v.right) close(false)
-      else setOpen((cur) => (cur ? place(cur.id) : cur))
+      else setOpen((cur) => { const p = cur && place(cur.id); return cur && p ? { ...cur, ...p } : cur })
     }
     const w = wrap.current
     document.addEventListener('keydown', onKey)
@@ -142,12 +178,13 @@ export function FefoInteractive({ batches, week, children }: { batches: DetailBa
     }
   }, [open, detail, close, place, block])
 
-  const b = open ? byId.get(open.id) : undefined
-  const rows = all ? week.kritis : week.shown
+  const b = open?.b
+  const rows = kritis ?? week.shown
 
   return (
     <div
       ref={wrap}
+      style={style}
       className="relative min-w-0"
       onKeyDown={onArrow}
       onFocus={(e) => {
@@ -161,11 +198,12 @@ export function FefoInteractive({ batches, week, children }: { batches: DetailBa
           const [code, status] = sum.dataset.bandList!.split('|') as [string, FefoStatus]
           close(false)
           bandOpener.current = sum
-          setBand({ code: code === 'ALL' ? null : code, status })
+          const sel = { code: code === 'ALL' ? null : code, status }
+          setBand({ sel, rows: bandList(readAll(), sel.code, sel.status) })
           return
         }
         const el = (e.target as HTMLElement).closest<HTMLElement>('[data-batch]')
-        if (!el || !byId.has(el.dataset.batch!)) return
+        if (!el) return
         if (open?.id === el.dataset.batch) close(false)
         else show(el.dataset.batch!, el)
       }}
@@ -206,8 +244,8 @@ export function FefoInteractive({ batches, week, children }: { batches: DetailBa
           </button>
           </div>
           <p className="flex justify-between gap-3 px-2 text-[12px] leading-4 text-muted tabular-nums">
-            <span>{all ? `Semua batch Kritis · ${week.kritis.length} batch, urut sisa hari` : `Kritis, 7 hari atau kurang · ${week.urgent.length} batch, urut sisa hari`}</span>
-            <span>nilai stok {formatRupiah(all ? week.kritis.reduce((a, x) => a + x.valueRp, 0) : week.urgentValueRp)}</span>
+            <span>{all ? `Semua batch Kritis · ${week.kritisCount} batch, urut sisa hari` : `Kritis, 7 hari atau kurang · ${week.urgentCount} batch, urut sisa hari`}</span>
+            <span>nilai stok {formatRupiah(all ? week.kritisValueRp : week.urgentValueRp)}</span>
           </p>
           {rows.length ? (
             <ul
@@ -226,10 +264,10 @@ export function FefoInteractive({ batches, week, children }: { batches: DetailBa
               <button
                 type="button"
                 aria-expanded={all}
-                onClick={() => setAll((v) => !v)}
+                onClick={() => setKritis(all ? null : weekList(readAll()).kritis)}
                 className="inline-flex h-8 items-center rounded-control px-2.5 font-medium text-ink transition-colors hover:bg-raised focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
               >
-                {all ? 'Tampilkan 7 hari saja' : `Lihat semua ${week.kritis.length}`}
+                {all ? 'Tampilkan 7 hari saja' : `Lihat semua ${week.kritisCount}`}
               </button>
             </div>
           ) : null}
@@ -292,9 +330,9 @@ export function FefoInteractive({ batches, week, children }: { batches: DetailBa
       ) : null}
 
       <BandList
-        sel={band}
-        rows={band ? bandList(batches, band.code, band.status) : []}
-        warehouseName={band?.code ? batches.find((x) => x.warehouseCode === band.code)?.warehouseName ?? band.code : null}
+        sel={band?.sel ?? null}
+        rows={band?.rows ?? []}
+        warehouseName={band?.sel.code ? names[band.sel.code] ?? band.sel.code : null}
         onPick={(id) => {
           // tutup daftar tanpa mengembalikan fokus; callout mengambil fokus, Esc kembali ke tombol ringkasan
           const from = bandOpener.current

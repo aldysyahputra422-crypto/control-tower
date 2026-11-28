@@ -190,3 +190,28 @@ describe('label Rp saran (round 3)', () => {
     expect(adviceImpact({ kind: 'mutasi' })).toBe('Potensi hemat')
   })
 })
+
+describe('Log Gate-In: halaman pertama per tab (round final)', () => {
+  it('server mengirim jumlah per tab + ≤ 10 baris per tab, hanya kolom tampil', async () => {
+    const { gateLogFirstPage, gateLogSlice } = await import('@/lib/tower-view')
+    const row = (i: number, date: string) => ({
+      id: `id-${i}`, warehouseCode: 'SDA', warehouseName: 'Sidoarjo', date, slot: 1 + (i % 2), slotWindow: '08.00–11.00',
+      sjCode: 'SJ', driverName: 'Budi', phoneMasked: '0812****6789', plate: `L ${i}`, gatePass: 'GP', photoTruckKey: null,
+      photoDocKey: null, status: 'terjadwal' as const, waStatus: 'pratinjau', createdAt: 'x', editable: false,
+    })
+    const rows = [
+      ...Array.from({ length: 25 }, (_, i) => row(i, `2026-11-${String(1 + (i % 20)).padStart(2, '0')}`)),
+      row(100, '2026-11-27'), row(101, '2026-11-28'),
+    ]
+    const g = gateLogFirstPage(rows, '2026-11-27')
+    expect(g.counts).toEqual({ today: 1, upcoming: 1, past: 25 })
+    expect(g.rows.past).toHaveLength(10)
+    expect(g.rows.today[0]).not.toHaveProperty('warehouseCode')
+    expect(g.rows.today[0]).not.toHaveProperty('sjCode')
+    expect(g.rows.today[0]).not.toHaveProperty('createdAt')
+    const s2 = gateLogSlice(rows, '2026-11-27', 'past', 10, 10)
+    expect(s2.total).toBe(25)
+    expect(s2.rows.map((r) => r.id)).not.toContain(g.rows.past[0].id)
+    expect(gateLogSlice(rows, '2026-11-27', 'past', 20, 10).rows).toHaveLength(5)
+  })
+})

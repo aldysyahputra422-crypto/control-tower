@@ -7,15 +7,16 @@ import { Card } from '@/components/ui/Card'
 import { PanelHead } from '@/components/ui/CardTitle'
 import { TermInfo } from '@/components/ui/TermInfo'
 import { formatTanggal } from '@/lib/domain/dates'
-import type { TowerData } from '@/lib/queries/tower'
-import { BOOKING_STATUS, TERMS, WA_STATUS, nextActions, splitGateLog, type BookingStatus } from '@/lib/tower-view'
+import type { TowerFilters } from '@/lib/queries/filters'
+import { BOOKING_STATUS, GATE_PAGE, TERMS, WA_STATUS, nextActions, type BookingStatus, type GateRow, type GateTab } from '@/lib/tower-view'
 import { PhotoModal, type PhotoTarget } from './PhotoModal'
 import { TruckIllustration } from './TruckIllustration'
 
-type Row = TowerData['gateLog'][number]
-type TabKey = 'today' | 'upcoming' | 'past'
+type Row = GateRow
+type TabKey = GateTab
 
-const PAGE = 10
+const PAGE = GATE_PAGE
+const NO_EXTRA: Record<TabKey, Row[]> = { today: [], upcoming: [], past: [] }
 const TABS: { key: TabKey; label: string; empty: string }[] = [
   { key: 'today', label: 'Hari ini', empty: 'Belum ada truk terdaftar untuk hari ini.' },
   { key: 'upcoming', label: 'Mendatang', empty: 'Belum ada truk terdaftar untuk hari-hari berikutnya.' },
@@ -102,33 +103,75 @@ function Thumb({ row, onOpen }: { row: Row; onOpen: (e: React.MouseEvent<HTMLBut
   )
 }
 
-/** Log Gate-In: tab hari ini / mendatang / sebelumnya, ubah status & kirim ulang WA lewat API lalu refresh. */
-export function GateInLog({ rows, today, className = '' }: { rows: Row[]; today: string; className?: string }) {
+/**
+ * Log Gate-In: tab hari ini / mendatang / sebelumnya, ubah status & kirim ulang WA lewat API lalu refresh.
+ * Server hanya mengirim jumlah per tab + 10 baris pertama tiap tab; "Tampilkan 10 lagi" mengambil sisanya dari
+ * GET /api/gate-log (scope dari cookie, nomor tetap disamarkan). Satu tabel: di layar < lg tiap baris
+ * ditata ulang jadi kartu lewat CSS (`.gate-log` di globals.css), bukan markup kedua.
+ */
+export function GateInLog({ counts, initial, filters, className = '' }: {
+  counts: Record<TabKey, number>; initial: Record<TabKey, Row[]>; filters: TowerFilters; className?: string
+}) {
   const router = useRouter()
-  const groups = splitGateLog(rows, today)
   const [tab, setTab] = useState<TabKey>('today')
-  const [shown, setShown] = useState(PAGE)
-  // `busy` bertahan sampai data hasil router.refresh() tiba (props `rows` berganti),
+  const [extra, setExtra] = useState<Record<TabKey, Row[]>>(NO_EXTRA)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const [moreError, setMoreError] = useState<string | null>(null)
+  // `busy` bertahan sampai data hasil router.refresh() tiba (props `initial` berganti),
   // jadi tombol tidak aktif lagi selama status lama masih tampil.
   const [busy, setBusy] = useState<{ id: string; what: string } | null>(null)
   const [error, setError] = useState<{ id: string; msg: string } | null>(null)
   const [pending, startTransition] = useTransition()
-  const [seenRows, setSeenRows] = useState(rows)
-  if (seenRows !== rows) {
-    setSeenRows(rows)
+  const [seen, setSeen] = useState(initial)
+  if (seen !== initial) {
+    setSeen(initial)
     setBusy(null)
+  }
+  // filter berganti → baris tambahan milik filter lama dibuang
+  const filterKey = `${filters.warehouse}|${filters.rangeDays}`
+  const [seenFilter, setSeenFilter] = useState(filterKey)
+  if (seenFilter !== filterKey) {
+    setSeenFilter(filterKey)
+    setExtra(NO_EXTRA)
   }
   const [photo, setPhoto] = useState<PhotoTarget | null>(null)
   const opener = useRef<HTMLElement | null>(null)
   const tabRefs = useRef<Record<TabKey, HTMLButtonElement | null>>({ today: null, upcoming: null, past: null })
 
-  const list = groups[tab]
-  const visible = list.slice(0, shown)
+  const seenIds = new Set(initial[tab].map((r) => r.id))
+  const visible = [...initial[tab], ...extra[tab].filter((r) => !seenIds.has(r.id))]
+  const total = counts[tab]
+
+  const fetchRows = async (t: TabKey, offset: number, limit: number): Promise<Row[]> => {
+    const q = new URLSearchParams({ tab: t, offset: String(offset), limit: String(limit) })
+    if (filters.warehouse !== 'ALL') q.set('gudang', filters.warehouse)
+    q.set('rentang', String(filters.rangeDays))
+    const res = await fetch(`/api/gate-log?${q}`, { cache: 'no-store' })
+    if (!res.ok) throw new Error(String(res.status))
+    return ((await res.json()) as { rows: Row[] }).rows
+  }
+
+  const loadMore = async () => {
+    if (loadingMore) return
+    setLoadingMore(true)
+    setMoreError(null)
+    const t = tab
+    try {
+      const rows = await fetchRows(t, initial[t].length + extra[t].length, PAGE)
+      setExtra((cur) => ({ ...cur, [t]: [...cur[t], ...rows] }))
+    } catch {
+      setMoreError('Gagal memuat baris berikutnya. Coba lagi.')
+    } finally {
+      setLoadingMore(false)
+    }
+  }
 
   const post = (row: Row, what: string, url: string, body?: object) => {
     if (busy || pending) return
     setBusy({ id: row.id, what })
     setError(null)
+    const t = tab
+    const more = extra[t].length
     startTransition(async () => {
       try {
         const res = await fetch(url, {
@@ -139,6 +182,11 @@ export function GateInLog({ rows, today, className = '' }: { rows: Row[]; today:
           const msg = res.status === 409 && data?.message ? data.message
             : res.status === 404 ? 'Booking ini tidak bisa diubah dari sesi Anda.' : 'Gagal menyimpan. Coba lagi.'
           setError({ id: row.id, msg })
+        }
+        // baris yang dimuat lewat "Tampilkan lagi" tidak ikut router.refresh(): ambil ulang potongan yang sama
+        if (more > 0) {
+          const rows = await fetchRows(t, PAGE, more).catch(() => null)
+          if (rows) setExtra((cur) => ({ ...cur, [t]: rows }))
         }
         startTransition(() => router.refresh())
       } catch {
@@ -157,13 +205,17 @@ export function GateInLog({ rows, today, className = '' }: { rows: Row[]; today:
     })
   }
 
+  const pick = (next: TabKey) => {
+    setTab(next)
+    setExtra(NO_EXTRA)
+    setMoreError(null)
+  }
   const onTabKey = (e: KeyboardEvent<HTMLButtonElement>, i: number) => {
     const dir = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
     if (!dir) return
     e.preventDefault()
     const next = TABS[(i + dir + TABS.length) % TABS.length].key
-    setTab(next)
-    setShown(PAGE)
+    pick(next)
     tabRefs.current[next]?.focus()
   }
 
@@ -171,8 +223,9 @@ export function GateInLog({ rows, today, className = '' }: { rows: Row[]; today:
   const locked = busy !== null || pending
   const rowError = (r: Row) => (error?.id === r.id ? <p role="alert" className="mt-1 text-[12px] text-ink">{error.msg}</p> : null)
   const hasLocked = visible.some((r) => !r.editable)
-  const shownNote = `Menampilkan ${visible.length} dari ${list.length} truk.`
+  const shownNote = `Menampilkan ${visible.length} dari ${total} truk.`
   const lockedNote = 'Data contoh dari seed bersama (baris tanpa tombol) tidak bisa diubah; booking Anda dari portal sopir bisa diubah.'
+  const allEmpty = counts.today + counts.upcoming + counts.past === 0
 
   return (
     <Card id="gate-in" aria-labelledby="gate-in-title" className={`flex flex-col ${className}`}>
@@ -184,7 +237,7 @@ export function GateInLog({ rows, today, className = '' }: { rows: Row[]; today:
         info={<TermInfo term="gate" />}
       />
 
-      {rows.length === 0 ? (
+      {allEmpty ? (
         <div className="mt-4 flex flex-1 items-center rounded-card border border-dashed border-hairline-strong p-6">
           <p className="text-[14px] text-ink-2">Belum ada truk terdaftar di rentang ini.</p>
         </div>
@@ -205,13 +258,13 @@ export function GateInLog({ rows, today, className = '' }: { rows: Row[]; today:
                   aria-controls="gate-panel"
                   tabIndex={on ? 0 : -1}
                   onKeyDown={(e) => onTabKey(e, i)}
-                  onClick={() => { setTab(t.key); setShown(PAGE) }}
+                  onClick={() => pick(t.key)}
                   className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[6px] px-3 text-[13px] whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${
                     on ? 'bg-lime font-medium text-ink' : 'text-ink-2 hover:bg-raised hover:text-ink'
                   }`}
                 >
                   {t.label}
-                  <span className={`tabular-nums ${on ? 'text-ink/60' : 'text-muted'}`}>{groups[t.key].length}</span>
+                  <span className={`tabular-nums ${on ? 'text-ink/60' : 'text-muted'}`}>{counts[t.key]}</span>
                 </button>
               )
             })}
@@ -219,99 +272,75 @@ export function GateInLog({ rows, today, className = '' }: { rows: Row[]; today:
           </div>
 
           <div role="tabpanel" id="gate-panel" aria-labelledby={`gate-tab-${tab}`} className="mt-3 flex flex-1 flex-col">
-            {list.length === 0 ? (
+            {total === 0 ? (
               <p className="rounded-card border border-dashed border-hairline-strong p-6 text-[14px] text-ink-2">
                 {TABS.find((t) => t.key === tab)!.empty}
               </p>
             ) : (
               <>
-                {/* Tabel: layar lebar */}
-                <div className="hidden lg:block">
-                  <table className="w-full text-left text-[13px]">
-                    <caption className="caption-bottom pt-3 text-left text-[12px] leading-4 text-muted">
-                      {shownNote}{hasLocked ? ` ${lockedNote}` : ''}
-                    </caption>
-                    <thead className="text-[12px] text-muted">
-                      <tr className="border-b border-hairline">
-                        <th scope="col" className="py-2.5 pr-2 pl-0 font-normal">Tanggal · slot</th>
-                        <th scope="col" className="px-2 font-normal">Gudang</th>
-                        <th scope="col" className="px-2 font-normal">Plat · Gate Pass</th>
-                        <th scope="col" className="px-2 font-normal">Sopir · No. WA</th>
-                        <th scope="col" className="px-2 font-normal">Foto</th>
-                        <th scope="col" className="px-2 font-normal">Status</th>
-                        <th scope="col" className="px-2 font-normal">WhatsApp</th>
-                        <th scope="col" className="py-2.5 pr-0 pl-2 font-normal">Aksi</th>
+                <table className="gate-log w-full text-left text-[13px]">
+                  <caption className="caption-bottom pt-3 text-left text-[12px] leading-4 text-muted">
+                    {shownNote}{hasLocked ? ` ${lockedNote}` : ''}
+                  </caption>
+                  <thead className="text-[12px] text-muted max-lg:sr-only">
+                    <tr className="border-b border-hairline">
+                      <th scope="col" className="py-2.5 pr-2 pl-0 font-normal">Tanggal · slot</th>
+                      <th scope="col" className="px-2 font-normal">Gudang</th>
+                      <th scope="col" className="px-2 font-normal">Plat · Gate Pass</th>
+                      <th scope="col" className="px-2 font-normal">Sopir · No. WA</th>
+                      <th scope="col" className="px-2 font-normal">Foto</th>
+                      <th scope="col" className="px-2 font-normal">Status</th>
+                      <th scope="col" className="px-2 font-normal">WhatsApp</th>
+                      <th scope="col" className="py-2.5 pr-0 pl-2 font-normal">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {visible.map((r) => (
+                      <tr key={r.id} className="border-b border-hairline align-middle transition-colors last:border-b-0 lg:hover:bg-page">
+                        <td data-c="when" className="py-2.5 pr-2 pl-0 text-ink-2 tabular-nums lg:whitespace-nowrap">
+                          <span className="whitespace-nowrap lg:block lg:text-ink">{shortDate(r.date)}</span>
+                          <span aria-hidden className="lg:hidden"> · </span>
+                          <span className="lg:block lg:text-[12px] lg:text-muted"><span className="whitespace-nowrap">{r.slotWindow}</span><span className="max-lg:hidden"> WIB</span></span>
+                        </td>
+                        <td data-c="where" className="px-2 text-ink-2 lg:text-ink">{r.warehouseName}</td>
+                        <td data-c="plat" className="px-2 whitespace-nowrap">
+                          <span className="block font-medium text-ink max-lg:text-[14px]">{r.plate}</span>
+                          <span className="block text-[12px] text-muted tabular-nums max-lg:hidden">{r.gatePass}</span>
+                        </td>
+                        <td data-c="drv" className="px-2 text-[12px] text-muted lg:text-[13px]">
+                          <span className="whitespace-nowrap lg:block lg:text-ink">{r.driverName}</span>
+                          <span aria-hidden className="lg:hidden"> · </span>
+                          <span className="whitespace-nowrap tabular-nums lg:block lg:text-[12px]">{r.phoneMasked}</span>
+                          <span aria-hidden className="lg:hidden"> · </span>
+                          <span className="whitespace-nowrap tabular-nums lg:hidden">Gate Pass {r.gatePass}</span>
+                        </td>
+                        <td data-c="foto" className="px-2 py-2"><Thumb row={r} onOpen={openPhoto(r)} /></td>
+                        <td data-c="status" className="px-2"><StatusChip status={r.status} /></td>
+                        <td data-c="wa" className="px-2">
+                          <span className="flex items-center gap-2 text-[12px] text-muted lg:block">
+                            <span className="lg:hidden">WA:</span>
+                            <WaCell row={r} busy={rowBusy(r) === 'resend'} locked={locked} onResend={() => resend(r)} />
+                          </span>
+                        </td>
+                        <td data-c="aksi" className="py-2 pr-0 pl-2">
+                          <Actions row={r} busy={rowBusy(r)} locked={locked} onStatus={(to) => setStatus(r, to)} />
+                          {rowError(r)}
+                        </td>
                       </tr>
-                    </thead>
-                    <tbody>
-                      {visible.map((r) => (
-                        <tr key={r.id} className="border-b border-hairline align-middle transition-colors last:border-b-0 hover:bg-page">
-                          <td className="py-2.5 pr-2 pl-0 whitespace-nowrap tabular-nums">
-                            <span className="block text-ink">{shortDate(r.date)}</span>
-                            <span className="block text-[12px] text-muted">{r.slotWindow} WIB</span>
-                          </td>
-                          <td className="px-2 text-ink">{r.warehouseName}</td>
-                          <td className="px-2 whitespace-nowrap">
-                            <span className="block font-medium text-ink">{r.plate}</span>
-                            <span className="block text-[12px] text-muted tabular-nums">{r.gatePass}</span>
-                          </td>
-                          <td className="px-2">
-                            <span className="block whitespace-nowrap text-ink">{r.driverName}</span>
-                            <span className="block text-[12px] text-muted tabular-nums">{r.phoneMasked}</span>
-                          </td>
-                          <td className="px-2 py-2"><Thumb row={r} onOpen={openPhoto(r)} /></td>
-                          <td className="px-2"><StatusChip status={r.status} /></td>
-                          <td className="px-2"><WaCell row={r} busy={rowBusy(r) === 'resend'} locked={locked} onResend={() => resend(r)} /></td>
-                          <td className="py-2 pr-0 pl-2">
-                            <Actions row={r} busy={rowBusy(r)} locked={locked} onStatus={(to) => setStatus(r, to)} />
-                            {rowError(r)}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                    ))}
+                  </tbody>
+                </table>
 
-                {/* Kartu bertumpuk: tablet & HP */}
-                <ul className="flex flex-col divide-y divide-hairline lg:hidden">
-                  {visible.map((r) => (
-                    <li key={r.id} className="py-4 first:pt-1">
-                      <div className="flex items-start gap-3">
-                        <Thumb row={r} onOpen={openPhoto(r)} />
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="text-[14px] font-medium text-ink">{r.plate}</span>
-                            <StatusChip status={r.status} />
-                          </div>
-                          <p className="mt-0.5 text-[13px] text-ink-2 tabular-nums">
-                            {r.warehouseName} · <span className="whitespace-nowrap">{shortDate(r.date)}</span> ·{' '}
-                            <span className="whitespace-nowrap">{r.slotWindow}</span>
-                          </p>
-                          <p className="text-[12px] text-muted tabular-nums">
-                            {r.driverName} · <span className="whitespace-nowrap">{r.phoneMasked}</span> ·{' '}
-                            <span className="whitespace-nowrap">Gate Pass {r.gatePass}</span>
-                          </p>
-                        </div>
-                      </div>
-                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-                        <span className="flex items-center gap-2 text-[12px] text-muted">
-                          WA: <WaCell row={r} busy={rowBusy(r) === 'resend'} locked={locked} onResend={() => resend(r)} />
-                        </span>
-                        <Actions row={r} busy={rowBusy(r)} locked={locked} onStatus={(to) => setStatus(r, to)} />
-                      </div>
-                      {rowError(r)}
-                    </li>
-                  ))}
-                </ul>
-
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-[12px] text-muted">
-                  <span className="tabular-nums lg:hidden">{shownNote}{hasLocked ? ` ${lockedNote}` : ''}</span>
-                  {shown < list.length ? (
-                    <button type="button" onClick={() => setShown((s) => s + PAGE)} className={smallBtn}>
-                      Tampilkan {Math.min(PAGE, list.length - shown)} lagi
-                    </button>
-                  ) : null}
-                </div>
+                {visible.length < total || moreError ? (
+                  <div className="mt-3 flex flex-wrap items-center justify-end gap-3 text-[12px] text-muted">
+                    {moreError ? <p role="alert" className="text-ink">{moreError}</p> : null}
+                    {visible.length < total ? (
+                      <button type="button" onClick={loadMore} disabled={loadingMore} className={smallBtn}>
+                        {loadingMore ? 'Memuat…' : `Tampilkan ${Math.min(PAGE, total - visible.length)} lagi`}
+                      </button>
+                    ) : null}
+                  </div>
+                ) : null}
               </>
             )}
           </div>

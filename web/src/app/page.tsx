@@ -19,10 +19,12 @@ import { AdvisorList } from '@/components/tower/AdvisorList'
 import { GateInLog } from '@/components/tower/GateInLog'
 import { PanelBoundary } from '@/components/tower/PanelBoundary'
 import { changeBadge } from '@/lib/change'
-import { DEMURRAGE_COST_PER_NIGHT } from '@/lib/domain/constants'
+import { DEMURRAGE_COST_PER_NIGHT, WAREHOUSE_ORDER } from '@/lib/domain/constants'
+import { db } from '@/lib/db/client'
+import { warehouses } from '@/lib/db/schema'
 import { todayWIB } from '@/lib/domain/dates'
 import { formatDateShort, formatDecimal1, formatPct, formatRupiah, rupiahParts } from '@/lib/format'
-import { BETTER, TERMS, accuracyContext, damageContext, leadTimeContext, shareOfStock } from '@/lib/tower-view'
+import { BETTER, TERMS, accuracyContext, damageContext, gateLogFirstPage, leadTimeContext, shareOfStock } from '@/lib/tower-view'
 import { parseTowerFilters } from '@/lib/queries/filters'
 import { getTowerData, type TowerData } from '@/lib/queries/tower'
 import { getScope } from '@/lib/session'
@@ -56,6 +58,10 @@ const FEFO_CLS = 'md:order-4 md:col-span-2 xl:order-none xl:col-span-12'
 const ADVISOR_CLS = 'md:order-5 md:col-span-2 xl:order-none xl:col-span-12'
 const GATE_CLS = 'md:order-6 md:col-span-2 xl:order-none xl:col-span-12'
 
+/**
+ * Tiap panel dibungkus <Suspense> (tanpa fallback, tidak pernah menunggu): batas ini membuat React menghidrasi
+ * panel satu per satu dalam task terpisah, bukan satu task panjang untuk seluruh dasbor (TBT di HP).
+ */
 function Dashboard({ d, demo }: { d: TowerData; demo: boolean }) {
   const { kpi } = d
   const periodLabel = `${formatDateShort(d.period.from)} – ${formatDateShort(d.period.to)}`
@@ -71,6 +77,7 @@ function Dashboard({ d, demo }: { d: TowerData; demo: boolean }) {
   return (
     <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-12">
       {/* Value at Risk + akurasi + rusak/retur */}
+      <Suspense>
       <KpiCard
         id="var"
         className="xl:col-span-3 xl:self-start"
@@ -106,8 +113,10 @@ function Dashboard({ d, demo }: { d: TowerData; demo: boolean }) {
           />
         </div>
       </KpiCard>
+      </Suspense>
 
       {/* Lead time + 5 rute */}
+      <Suspense>
       <KpiCard
         id="lead-time"
         className="md:order-3 md:col-span-2 xl:order-none xl:col-span-6 xl:self-start"
@@ -136,9 +145,11 @@ function Dashboard({ d, demo }: { d: TowerData; demo: boolean }) {
           </div>
         </div>
       </KpiCard>
+      </Suspense>
 
       {/* Truk hari ini + demurrage */}
       {/* tiap kolom setinggi isinya (self-start): tidak ada pita kosong di dalam kartu */}
+      <Suspense>
       <div className="flex flex-col gap-4 md:order-2 xl:order-none xl:col-span-3 xl:self-start">
         <TrucksToday rows={d.trucksToday} selected={d.filters.warehouse} />
         <KpiCard
@@ -165,16 +176,26 @@ function Dashboard({ d, demo }: { d: TowerData; demo: boolean }) {
           ) : null}
         </KpiCard>
       </div>
+      </Suspense>
 
+      <Suspense>
       <PanelBoundary title="Matriks FEFO per gudang" className={FEFO_CLS}>
-        <FefoRack fefo={d.fefo} className={FEFO_CLS} />
+        <FefoRack fefo={d.fefo} today={d.today} className={FEFO_CLS} />
       </PanelBoundary>
+      </Suspense>
+      <Suspense>
       <PanelBoundary title="Advisor: aksi teratas" className={ADVISOR_CLS}>
         <AdvisorList advice={d.advice} warehouses={d.warehouses} fefo={d.fefo} className={ADVISOR_CLS} />
       </PanelBoundary>
+      </Suspense>
+      <Suspense>
       <PanelBoundary title="Log gate-in" className={GATE_CLS}>
-        <GateInLog rows={d.gateLog} today={d.today} className={GATE_CLS} />
+        {(() => {
+          const g = gateLogFirstPage(d.gateLog, d.today)
+          return <GateInLog counts={g.counts} initial={g.rows} filters={d.filters} className={GATE_CLS} />
+        })()}
       </PanelBoundary>
+      </Suspense>
     </div>
   )
 }
@@ -186,50 +207,64 @@ async function Tower({ searchParams }: { searchParams: SP }) {
   const scope = await getScope()
   const today = todayWIB()
   const d = await getTowerData({ scope, ...filters, today })
+  return <Dashboard d={d} demo={process.env.DEMO_MODE === 'true'} />
+}
+
+/** Filter butuh searchParams + daftar gudang: Suspense sendiri, supaya judul dan panduan ada di shell statis. */
+async function TowerFilters({ searchParams }: { searchParams: SP }) {
+  await connection()
+  await ensureSeeded()
+  const filters = parseTowerFilters(await searchParams)
+  const whRows = await db.select({ code: warehouses.code, name: warehouses.name }).from(warehouses)
+  const order = WAREHOUSE_ORDER as readonly string[]
+  whRows.sort((a, b) => order.indexOf(a.code) - order.indexOf(b.code))
+  return <Filters filters={filters} warehouses={whRows} today={todayWIB()} />
+}
+
+function FiltersSkeleton() {
   return (
-    <>
-      <Header>
-        <Filters filters={d.filters} warehouses={d.warehouses} today={today} />
-      </Header>
-      <ReadingGuide />
-      <div className="mt-6">
-        <Dashboard d={d} demo={process.env.DEMO_MODE === 'true'} />
-      </div>
-    </>
+    // ukuran sama dengan Filters (pilih gudang, rentang, tanggal; membungkus di HP) agar tidak ada pergeseran tata letak
+    <div aria-hidden className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <div className="h-9 w-[156px] animate-pulse rounded-control bg-card" />
+      <div className="h-9 w-[196px] animate-pulse rounded-control bg-card" />
+      <div className="h-5 w-[197px] animate-pulse rounded-control bg-card" />
+    </div>
   )
 }
 
 function TowerSkeleton() {
   const block = 'animate-pulse rounded-panel bg-card'
   return (
-    <div aria-busy="true" aria-label="Memuat dasbor">
-      <Header>
-        <div className="flex gap-2">
-          {[176, 196, 190].map((w) => <div key={w} className="h-9 animate-pulse rounded-control bg-card" style={{ width: w }} />)}
-        </div>
-      </Header>
-      <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-12">
-        <div className={`${block} h-[560px] xl:col-span-3`} />
-        <div className={`${block} h-[560px] md:order-3 md:col-span-2 xl:order-none xl:col-span-6`} />
-        <div className={`${block} h-[560px] md:order-2 xl:order-none xl:col-span-3`} />
-        <div className={`${block} h-[880px] ${FEFO_CLS}`} />
-        <div className={`${block} h-[300px] ${ADVISOR_CLS}`} />
-        <div className={`${block} h-[520px] ${GATE_CLS}`} />
-      </div>
+    <div aria-busy="true" aria-label="Memuat dasbor" className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-12">
+      <div className={`${block} h-[560px] xl:col-span-3`} />
+      <div className={`${block} h-[560px] md:order-3 md:col-span-2 xl:order-none xl:col-span-6`} />
+      <div className={`${block} h-[560px] md:order-2 xl:order-none xl:col-span-3`} />
+      <div className={`${block} h-[880px] ${FEFO_CLS}`} />
+      <div className={`${block} h-[300px] ${ADVISOR_CLS}`} />
+      <div className={`${block} h-[520px] ${GATE_CLS}`} />
     </div>
   )
 }
 
 export default function ControlTowerPage({ searchParams }: { searchParams: SP }) {
+  // Judul dan panel "Cara membaca" di luar Suspense: masuk shell statis, tampil sebelum data (LCP lebih awal).
   return (
     <div className="mx-auto w-full max-w-[1680px] px-3 pb-6 md:px-4">
       <ProjectStrip />
       <div className="flex min-h-[calc(100dvh-3.5rem)]">
         <Rail />
         <main className="min-w-0 flex-1 px-1 py-4 md:py-6 md:pr-3 md:pl-5">
-          <Suspense fallback={<TowerSkeleton />}>
-            <Tower searchParams={searchParams} />
-          </Suspense>
+          <Header>
+            <Suspense fallback={<FiltersSkeleton />}>
+              <TowerFilters searchParams={searchParams} />
+            </Suspense>
+          </Header>
+          <ReadingGuide />
+          <div className="mt-6">
+            <Suspense fallback={<TowerSkeleton />}>
+              <Tower searchParams={searchParams} />
+            </Suspense>
+          </div>
         </main>
       </div>
     </div>

@@ -175,6 +175,48 @@ export function splitGateLog<T extends { date: string; warehouseCode: string; sl
   }
 }
 
+export type GateTab = 'today' | 'upcoming' | 'past'
+export const GATE_TABS: readonly GateTab[] = ['today', 'upcoming', 'past']
+export const GATE_PAGE = 10
+
+type GateFull = {
+  id: string; warehouseCode: string; warehouseName: string; date: string; slot: number; slotWindow: string
+  driverName: string; phoneMasked: string; plate: string; gatePass: string
+  photoTruckKey: string | null; photoDocKey: string | null; status: BookingStatus; waStatus: string; editable: boolean
+}
+
+/** Hanya kolom yang ditampilkan Log Gate-In (tanpa kode gudang, slot, SJ, waktu buat). */
+export type GateRow = Pick<GateFull,
+  'id' | 'warehouseName' | 'date' | 'slotWindow' | 'driverName' | 'phoneMasked' | 'plate' | 'gatePass'
+  | 'photoTruckKey' | 'photoDocKey' | 'status' | 'waStatus' | 'editable'>
+
+export function slimGateRow(r: GateRow): GateRow {
+  return {
+    id: r.id, warehouseName: r.warehouseName, date: r.date, slotWindow: r.slotWindow, driverName: r.driverName,
+    phoneMasked: r.phoneMasked, plate: r.plate, gatePass: r.gatePass, photoTruckKey: r.photoTruckKey,
+    photoDocKey: r.photoDocKey, status: r.status, waStatus: r.waStatus, editable: r.editable,
+  }
+}
+
+/** Halaman pertama tiap tab + jumlah per tab: yang dikirim server ke klien (bukan seluruh log). */
+export function gateLogFirstPage<T extends GateFull>(rows: T[], today: string, size: number = GATE_PAGE) {
+  const g = splitGateLog(rows, today)
+  return {
+    counts: { today: g.today.length, upcoming: g.upcoming.length, past: g.past.length } as Record<GateTab, number>,
+    rows: {
+      today: g.today.slice(0, size).map(slimGateRow),
+      upcoming: g.upcoming.slice(0, size).map(slimGateRow),
+      past: g.past.slice(0, size).map(slimGateRow),
+    } as Record<GateTab, GateRow[]>,
+  }
+}
+
+/** Potongan satu tab untuk "Tampilkan 10 lagi". */
+export function gateLogSlice<T extends GateFull>(rows: T[], today: string, tab: GateTab, offset: number, limit: number) {
+  const list = splitGateLog(rows, today)[tab]
+  return { total: list.length, rows: list.slice(offset, offset + limit).map(slimGateRow) }
+}
+
 // ── keterbacaan awam (§10.5): istilah, pembanding, arah baik-buruk ───────────────
 
 /**

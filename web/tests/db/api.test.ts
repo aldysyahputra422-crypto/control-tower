@@ -12,6 +12,7 @@ import { POST as postStatus } from '@/app/api/bookings/[id]/status/route'
 import { POST as postResend } from '@/app/api/bookings/[id]/resend/route'
 import { GET as getPhoto } from '@/app/api/photos/[key]/route'
 import { GET as getDemoCodes } from '@/app/api/demo-codes/route'
+import { GET as getGateLog } from '@/app/api/gate-log/route'
 
 const SEED = path.resolve(__dirname, '../../../pipeline/out/seed')
 const TODAY = '2026-11-27'
@@ -175,6 +176,40 @@ describe('booking API', () => {
     const rl = await postBooking(formReq({}, S2))
     expect(rl.status).toBe(429)
     expect(await rl.json()).toEqual({ result: 'rate_limited', message: 'Terlalu banyak percobaan hari ini. Coba lagi besok.' })
+  })
+
+  it('GET /api/gate-log: halaman berikutnya per tab, scope dari cookie, hanya kolom tampil, nomor disamarkan', async () => {
+    process.env.DEMO_MODE = 'true'
+    const mine = await (await postBooking(formReq({}, S1))).json()
+    expect(mine.result).toBe('accepted')
+    const get = (q: string, sid?: string) => getGateLog(new Request(`http://x/api/gate-log?${q}`, cookie(sid)))
+
+    const first = await (await get('tab=past&offset=0&limit=10', S1)).json()
+    expect(first.total).toBeGreaterThan(10)
+    expect(first.rows).toHaveLength(10)
+    const next = await (await get('tab=past&offset=10&limit=10', S1)).json()
+    expect(next.total).toBe(first.total)
+    expect(next.rows.length).toBeGreaterThan(0)
+    // tidak tumpang tindih, urutan sama dengan dasbor (tanggal turun)
+    const ids = new Set(first.rows.map((r: { id: string }) => r.id))
+    expect(next.rows.some((r: { id: string }) => ids.has(r.id))).toBe(false)
+    expect(first.rows.at(-1).date >= next.rows[0].date).toBe(true)
+    for (const r of [...first.rows, ...next.rows]) {
+      expect(Object.keys(r).sort()).toEqual(['date', 'driverName', 'editable', 'gatePass', 'id', 'phoneMasked', 'photoDocKey',
+        'photoTruckKey', 'plate', 'slotWindow', 'status', 'waStatus', 'warehouseName'])
+      expect(r.phoneMasked).toMatch(/^08\d{2}\*{4}\d{4}$/)
+    }
+
+    // booking sandbox S1 hanya terlihat oleh S1; filter gudang ikut
+    const today1 = await (await get('tab=today&offset=0&limit=100&gudang=SDA', S1)).json()
+    const today2 = await (await get('tab=today&offset=0&limit=100&gudang=SDA', S2)).json()
+    expect(today1.rows.some((r: { plate: string; editable: boolean }) => r.plate === 'L 1234 XY' && r.editable)).toBe(true)
+    expect(today2.rows.some((r: { plate: string }) => r.plate === 'L 1234 XY')).toBe(false)
+    expect(today1.rows.every((r: { warehouseName: string }) => r.warehouseName === 'Sidoarjo')).toBe(true)
+
+    for (const bad of ['tab=x', 'tab=past&offset=-1', 'tab=past&limit=0', 'tab=past&limit=101', 'offset=0']) {
+      expect((await get(bad, S1)).status).toBe(400)
+    }
   })
 
   it('GET /api/quota', async () => {

@@ -67,3 +67,66 @@ body {
 .hatch-band {
   background: repeating-linear-gradient(135deg, #f1f2f4 0 4px, #fafbfb 4px 8px);
 }
+
+/*
+ * Log Gate-In: satu tabel. Di bawah lg tiap baris jadi kartu (grid area), tanpa markup kedua.
+ * Aturan tanpa layer menang atas utilitas Tailwind (yang ada di @layer utilities), jadi padding sel tabel
+ * dinolkan di sini.
+ */
+@media (max-width: 1023.98px) {
+  .gate-log { display: flex; flex-direction: column; }
+  .gate-log > tbody { display: block; }
+  /* keterangan tetap di bawah daftar (caption-side tidak berlaku di luar display: table) */
+  .gate-log > caption { display: block; order: 1; }
+  .gate-log > tbody > tr {
+    display: grid;
+    grid-template-columns: 56px auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "foto plat plat status"
+      "foto where when when"
+      "foto drv drv drv"
+      "wa wa aksi aksi";
+    column-gap: 12px;
+    padding: 16px 0;
+  }
+  .gate-log > tbody > tr:first-child { padding-top: 4px; }
+  .gate-log > tbody > tr > td { padding: 0; font-size: 13px; }
+  .gate-log td[data-c="foto"] { grid-area: foto; align-self: start; }
+  .gate-log td[data-c="plat"] { grid-area: plat; }
+  .gate-log td[data-c="status"] { grid-area: status; justify-self: end; }
+  .gate-log td[data-c="where"] { grid-area: where; padding-top: 2px; }
+  .gate-log td[data-c="where"]::after { content: " ·"; }
+  .gate-log td[data-c="when"] { grid-area: when; padding-top: 2px; padding-left: 4px; }
+  .gate-log td[data-c="drv"] { grid-area: drv; font-size: 12px; }
+  .gate-log td[data-c="wa"] { grid-area: wa; margin-top: 12px; align-self: center; }
+  .gate-log td[data-c="aksi"] { grid-area: aksi; margin-top: 12px; justify-self: end; }
+}
+
+/*
+ * Balok rak FEFO (±240 per halaman): satu aturan per status alih-alih string kelas panjang per balok.
+ * Posisi (left/bottom) inline; lebar kolom dari --bw-<status> yang ditulis FefoRack dari BAND_SPAN/BAND_BINS.
+ */
+.rk { position: absolute; transform: translateX(-50%); }
+.rk[data-w="hitam"] { width: min(24px, var(--bw-hitam)); }
+.rk[data-w="merah"] { width: min(24px, var(--bw-merah)); }
+.rk[data-w="kuning"] { width: min(24px, var(--bw-kuning)); }
+.rk[data-w="hijau"] { width: min(24px, var(--bw-hijau)); }
+.rk-btn { display: grid; place-items: center; width: 100%; height: 12px; cursor: pointer; outline: none; }
+.rk-btn::before {
+  content: "";
+  display: block;
+  width: min(16px, calc(100% - 4px));
+  height: 9px;
+  border-radius: 2px;
+}
+.rk-btn[data-band="hitam"]::before {
+  background: repeating-linear-gradient(135deg, var(--color-expired) 0 2px, var(--color-expired-hatch) 2px 4px);
+}
+.rk-btn[data-band="merah"]::before { background: var(--color-kritis); }
+.rk-btn[data-band="kuning"]::before { background: var(--color-waspada); }
+.rk-btn[data-band="hijau"]::before { background: var(--color-aman); box-shadow: inset 0 0 0 1px rgb(85 119 112 / 0.35); }
+.rk-btn:hover::before { outline: 1px solid rgb(22 24 27 / 0.5); outline-offset: 1px; }
+.rk-btn:focus-visible::before, .rk-btn[aria-expanded="true"]::before {
+  outline: 2px solid var(--color-ink);
+  outline-offset: 2px;
+}

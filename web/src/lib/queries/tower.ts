@@ -183,7 +183,6 @@ export async function getTowerData(args: TowerArgs): Promise<TowerData> {
     gt(t.temperatureReadings.ts, new Date(now.getTime() - DAY_MS)), lte(t.temperatureReadings.ts, now),
   ))
   const next7 = await listBookings(scope, today, addDays(today, 6))
-  const logRows = await listBookings(scope, from, addDays(today, BOOKING_HORIZON_DAYS), whFilter ?? undefined)
 
   // ── FEFO & VaR ───────────────────────────────────────────────────────────────
   const batches = batchRows.flatMap((b) => {
@@ -335,19 +334,7 @@ export async function getTowerData(args: TowerArgs): Promise<TowerData> {
   const advice = buildAdvice(advisorInput)
 
   // ── log gate-in ──────────────────────────────────────────────────────────────
-  const gateLog: TowerData['gateLog'] = logRows
-    .map((b) => {
-      const slot = b.slot as 1 | 2
-      return {
-        id: b.id, warehouseCode: b.warehouseCode, warehouseName: names.get(b.warehouseCode) ?? b.warehouseCode,
-        date: b.date, slot, slotWindow: SLOT_WINDOWS[slot], sjCode: b.sjCode, driverName: b.driverName,
-        phoneMasked: maskedPhone(b.phone), plate: b.plate, gatePass: b.gatePass,
-        photoTruckKey: b.photoTruckKey, photoDocKey: b.photoDocKey,
-        status: b.status as BookingStatus, waStatus: b.waStatus, createdAt: b.createdAt.toISOString(),
-        editable: demo ? b.scope === scope : true,
-      }
-    })
-    .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : rank(a.warehouseCode) - rank(b.warehouseCode) || a.slot - b.slot))
+  const gateLog = await getGateLog({ scope, warehouse, rangeDays, today }, names)
 
   return {
     today,
@@ -356,4 +343,34 @@ export async function getTowerData(args: TowerArgs): Promise<TowerData> {
     warehouses: whRows,
     kpi, leadTimeDaily, slowRoutes, trucksToday, fefo, advice, gateLog,
   }
+}
+
+/**
+ * Semua baris Log Gate-In untuk filter dan scope pemanggil (rentang filter s/d horizon booking), nomor WA
+ * selalu disamarkan. Dipakai dasbor (halaman pertama per tab) dan GET /api/gate-log ("Tampilkan 10 lagi").
+ */
+export async function getGateLog(
+  args: Pick<TowerArgs, 'scope' | 'warehouse' | 'rangeDays' | 'today'>,
+  names?: Map<string, string>,
+): Promise<TowerData['gateLog']> {
+  const { scope, warehouse, rangeDays, today } = args
+  const demo = effectiveScope(scope) !== 'shared'
+  const from = addDays(today, -(rangeDays - 1))
+  const whNames = names ?? new Map(
+    (await db.select({ code: t.warehouses.code, name: t.warehouses.name }).from(t.warehouses)).map((w) => [w.code, w.name]),
+  )
+  const logRows = await listBookings(scope, from, addDays(today, BOOKING_HORIZON_DAYS), warehouse === 'ALL' ? undefined : warehouse)
+  return logRows
+    .map((b) => {
+      const slot = b.slot as 1 | 2
+      return {
+        id: b.id, warehouseCode: b.warehouseCode, warehouseName: whNames.get(b.warehouseCode) ?? b.warehouseCode,
+        date: b.date, slot, slotWindow: SLOT_WINDOWS[slot], sjCode: b.sjCode, driverName: b.driverName,
+        phoneMasked: maskedPhone(b.phone), plate: b.plate, gatePass: b.gatePass,
+        photoTruckKey: b.photoTruckKey, photoDocKey: b.photoDocKey,
+        status: b.status as BookingStatus, waStatus: b.waStatus, createdAt: b.createdAt.toISOString(),
+        editable: demo ? b.scope === scope : true,
+      }
+    })
+    .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : rank(a.warehouseCode) - rank(b.warehouseCode) || a.slot - b.slot))
 }

@@ -1,8 +1,8 @@
-import type { CSSProperties } from 'react'
+import { Suspense, type CSSProperties } from 'react'
 import { ChevronRight, Thermometer } from 'lucide-react'
 import { Card } from '@/components/ui/Card'
 import { CardTitle, PlainTerm } from '@/components/ui/CardTitle'
-import { StatusSwatch, STATUS_FILL } from '@/components/ui/StatusSwatch'
+import { StatusSwatch } from '@/components/ui/StatusSwatch'
 import { TermInfo } from '@/components/ui/TermInfo'
 import { BigNumber } from '@/components/ui/BigNumber'
 import type { FefoStatus } from '@/lib/domain/fefo'
@@ -11,7 +11,7 @@ import { formatRupiah, rupiahParts } from '@/lib/format'
 import type { TowerData } from '@/lib/queries/tower'
 import { FEFO_META, TEMP_WORD, TERMS, ZONE_LABEL, batchAriaLabel, formatCelsius, tempNote, tempStatusWord } from '@/lib/tower-view'
 import type { DetailBatch } from './BatchDetail'
-import { FefoInteractive } from './FefoInteractive'
+import { FefoInteractive, type SkuCatalog, type WeekSummary } from './FefoInteractive'
 
 type Wh = TowerData['fefo'][number]
 
@@ -24,7 +24,6 @@ const BAND_COLS: CSSProperties = {
   gridTemplateColumns: BAND_ORDER.map((s) => `${Math.round((BAND_SPAN[s][1] - BAND_SPAN[s][0]) * 1000)}fr`).join(' '),
 }
 
-const BLOCK = STATUS_FILL
 const SEGMENT: Record<FefoStatus, string> = {
   hitam: 'hatch-band rounded-l-[6px]',
   merah: 'bg-kritis-band',
@@ -34,6 +33,11 @@ const SEGMENT: Record<FefoStatus, string> = {
 const RISK_INK: Record<FefoStatus, string> = { hitam: 'text-kritis-ink', merah: 'text-kritis-ink', kuning: 'text-ink-2', hijau: 'text-ink-2' }
 
 const pct = (x: number) => `${(x * 100).toFixed(3)}%`
+
+/** Lebar kolom balok per pita sebagai variabel CSS (dipakai .rk[data-w] di globals.css). */
+const RACK_VARS = Object.fromEntries(
+  BAND_ORDER.map((s) => [`--bw-${s}`, pct((BAND_SPAN[s][1] - BAND_SPAN[s][0]) / BAND_BINS[s])]),
+) as CSSProperties
 
 function timeWIB(iso: string | null): string | null {
   if (!iso) return null
@@ -64,6 +68,26 @@ function Temps({ w }: { w: Wh }) {
   )
 }
 
+const ESC: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
+const esc = (v: string | number) => String(v).replace(/[&<>"']/g, (c) => ESC[c])
+
+type Block = ReturnType<typeof layoutRow<Wh['batches'][number]>>[number]
+
+/**
+ * Balok rak sebagai string HTML. Gaya di globals.css (.rk / .rk-btn per data-band); inline hanya posisi.
+ * Detail batch dibaca klien dari data-* (+ katalog SKU kecil) saat diklik: tidak ada array batch di props klien.
+ */
+function blocksHtml(blocks: Block[], wh: string): string {
+  return blocks.map((k, i) => {
+    const b = k.batch
+    return `<li class="rk" data-w="${k.band}" style="left:${pct(k.x)};bottom:${3 + k.stack * PITCH}px">`
+      + `<button type="button" class="rk-btn" data-batch="${esc(b.id)}" data-band="${k.band}" data-bin="${k.bin}"`
+      + ` data-stack="${k.stack}" data-wh="${esc(wh)}" data-sku="${esc(b.skuCode)}" data-qty="${b.qtyCartons}"`
+      + ` data-days="${b.daysLeft}"${b.damaged ? ' data-dmg="1"' : ''} tabindex="${i === 0 ? 0 : -1}"`
+      + ` aria-label="${esc(batchAriaLabel(b))}" aria-haspopup="dialog" aria-expanded="false"></button></li>`
+  }).join('')
+}
+
 function RackRow({ row, trackH }: { row: ReturnType<typeof rackSummary>['rows'][number]; trackH: number }) {
   const w = row.wh as Wh
   const blocks = layoutRow(w.batches)
@@ -91,36 +115,13 @@ function RackRow({ row, trackH }: { row: ReturnType<typeof rackSummary>['rows'][
           </div>
           <div aria-hidden className="absolute inset-x-0 bottom-0 h-0.5 bg-[#c3c7cc]" />
           {blocks.length ? (
-            <ul aria-label={`Batch di Gudang ${w.name}, urut sisa umur`} className="absolute inset-0">
-              {blocks.map((k, i) => (
-                <li
-                  key={k.batch.id}
-                  className="absolute -translate-x-1/2"
-                  style={{
-                    left: pct(k.x),
-                    bottom: 3 + k.stack * PITCH,
-                    width: `min(24px, ${pct((BAND_SPAN[k.band][1] - BAND_SPAN[k.band][0]) / BAND_BINS[k.band])})`,
-                  }}
-                >
-                  <button
-                    type="button"
-                    data-batch={k.batch.id}
-                    data-band={k.band}
-                    data-bin={k.bin}
-                    data-stack={k.stack}
-                    tabIndex={i === 0 ? 0 : -1}
-                    aria-label={batchAriaLabel(k.batch)}
-                    aria-haspopup="dialog"
-                    aria-expanded="false"
-                    className="group grid h-3 w-full cursor-pointer place-items-center outline-none"
-                  >
-                    <span
-                      className={`block h-[9px] w-[min(16px,calc(100%-4px))] rounded-[2px] ${BLOCK[k.band]} group-hover:outline group-hover:outline-1 group-hover:outline-offset-1 group-hover:outline-ink/50 group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-ink group-aria-expanded:outline-2 group-aria-expanded:outline-offset-2 group-aria-expanded:outline-ink`}
-                    />
-                  </button>
-                </li>
-              ))}
-            </ul>
+            // HTML statis (bukan elemen React): ±60 balok per rak tidak perlu dihidrasi satu per satu; semua interaksi
+            // lewat delegasi di FefoInteractive yang mengubah tabindex/aria-expanded langsung di DOM.
+            <ul
+              aria-label={`Batch di Gudang ${w.name}, urut sisa umur`}
+              className="absolute inset-0"
+              dangerouslySetInnerHTML={{ __html: blocksHtml(blocks, w.code) }}
+            />
           ) : (
             <p className="absolute inset-0 grid place-items-center text-[13px] text-muted">Belum ada stok tercatat di gudang ini.</p>
           )}
@@ -165,10 +166,17 @@ function RackRow({ row, trackH }: { row: ReturnType<typeof rackSummary>['rows'][
 }
 
 /** Panel FEFO "Rak umur simpan": tiap gudang = satu rak, tiap batch = satu balok di posisi sisa umurnya. */
-export function FefoRack({ fefo, className = '' }: { fefo: TowerData['fefo']; className?: string }) {
+export function FefoRack({ fefo, today, className = '' }: { fefo: TowerData['fefo']; today: string; className?: string }) {
   const sum = rackSummary(fefo)
   const all: DetailBatch[] = fefo.flatMap((w) => w.batches.map((b) => ({ ...b, warehouseName: w.name, warehouseCode: w.code })))
-  const week = weekList(all)
+  const wk = weekList(all)
+  // ke klien hanya ringkasan + ≤ 10 baris yang langsung tampil; sisanya dibaca dari data-* balok bila diminta
+  const week: WeekSummary = {
+    blocked: wk.blocked, urgentCount: wk.urgent.length, urgentValueRp: wk.urgentValueRp, shown: wk.shown,
+    kritisCount: wk.kritis.length, kritisValueRp: wk.kritis.reduce((a, b) => a + b.valueRp, 0), rest: wk.rest,
+  }
+  const names = Object.fromEntries(fefo.map((w) => [w.code, w.name]))
+  const skus: SkuCatalog = Object.fromEntries(all.map((b) => [b.skuCode, { name: b.skuName, zone: b.zone, cost: b.unitCostRp }]))
   const maxStack = Math.max(0, ...fefo.map((w) => Math.max(0, ...layoutRow(w.batches).map((k) => k.stack + 1))))
   const trackH = Math.max(MIN_TRACK, maxStack * PITCH + 16)
   const readAt = fefo.flatMap((w) => w.zones.map((z) => z.readingAt)).filter((x): x is string => x !== null).sort().at(-1) ?? null
@@ -211,7 +219,7 @@ export function FefoRack({ fefo, className = '' }: { fefo: TowerData['fefo']; cl
           Belum ada data stok untuk filter ini.
         </p>
       ) : (
-        <FefoInteractive batches={all} week={week}>
+        <FefoInteractive names={names} skus={skus} today={today} week={week} style={RACK_VARS}>
           {/* relative: teks sr-only (absolute) di dalam rak ikut terpotong scroller, tidak melebarkan halaman HP */}
           <div className="relative -mx-1 overflow-x-auto px-1 pb-1">
             <div className="min-w-[560px]">
@@ -276,7 +284,8 @@ export function FefoRack({ fefo, className = '' }: { fefo: TowerData['fefo']; cl
                   </div>
                 </div>
               </div>
-              {sum.rows.map((r) => <RackRow key={r.code} row={r} trackH={trackH} />)}
+              {/* Suspense per rak: hidrasi per gudang dalam task terpisah */}
+              {sum.rows.map((r) => <Suspense key={r.code}><RackRow row={r} trackH={trackH} /></Suspense>)}
             </div>
           </div>
           <div className="flex flex-col gap-1 border-t border-hairline pt-3 text-[12px] leading-4 text-muted sm:flex-row sm:items-center sm:justify-between">
