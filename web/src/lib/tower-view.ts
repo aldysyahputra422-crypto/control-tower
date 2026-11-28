@@ -399,25 +399,3 @@ export const TERMS = {
 } as const satisfies Record<string, Term>
 
 export type TermKey = keyof typeof TERMS
-
-/** Legenda global (panel "Cara membaca"): kata status + artinya, urut kiri → kanan seperti di rak. */
-export const STATUS_LEGEND: readonly { status: FefoStatus; word: string; meaning: string }[] = [
-  { status: 'hitam', word: FEFO_META.hitam.word, meaning: 'sudah lewat atau rusak' },
-  { status: 'merah', word: FEFO_META.merah.word, meaning: '1–30 hari lagi' },
-  { status: 'kuning', word: FEFO_META.kuning.word, meaning: '31–90 hari lagi' },
-  { status: 'hijau', word: FEFO_META.hijau.word, meaning: 'lebih dari 90 hari' },
-]
-export const TEMP_LEGEND = [
-  { word: TEMP_WORD.normal, meaning: 'suhu dalam target' },
-  { word: TEMP_WORD.menyimpang, meaning: 'di luar target > 30 menit' },
-  { word: TEMP_WORD.sempat, meaning: 'tadi di luar target, sekarang normal' },
-] as const
-
-/** Panel "Cara membaca dasbor ini": 5 langkah, masing-masing ≤ 15 kata (kata kunci + kalimat). */
-export const GUIDE_STEPS: readonly { lead: string; text: string; link?: { href: string; label: string } }[] = [
-  { lead: 'Apa ini', text: 'pusat kendali stok dingin dan truk di 4 gudang Jawa Timur.' },
-  { lead: 'Rak FEFO', text: 'satu balok = satu batch (satu kelompok produksi); makin kiri, makin cepat kedaluwarsa.' },
-  { lead: 'Advisor', text: 'saran tindakan, diurutkan dari Rupiah terbesar yang bisa diselamatkan.' },
-  { lead: 'Kuota truk', text: 'tiap gudang maksimal 2 truk per hari; truk ke-3 dijadwal ulang.' },
-  { lead: 'Coba sendiri', text: 'daftarkan truk sebagai sopir di', link: { href: '/checkin', label: 'Portal sopir' } },
-]

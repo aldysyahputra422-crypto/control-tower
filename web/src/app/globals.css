@@ -131,3 +131,132 @@ body {
   outline: 2px solid var(--color-ink);
   outline-offset: 2px;
 }
+
+/*
+ * Tur kunjungan pertama (driver.js, dimuat dinamis). Tema bawaan driver.js tidak dipakai: hanya aturan
+ * struktur (pointer-events, posisi, panah) ditulis ulang di sini, tampilan memakai token proyek.
+ */
+.driver-active .driver-overlay,
+.driver-active * { pointer-events: none; }
+.driver-active .driver-active-element,
+.driver-active .driver-active-element *,
+.driver-popover,
+.driver-popover * { pointer-events: auto; }
+.driver-no-interaction,
+.driver-no-interaction * { pointer-events: none !important; }
+@keyframes ct-tour-in { from { opacity: 0; } to { opacity: 1; } }
+.driver-fade .driver-overlay,
+.driver-fade .driver-popover { animation: ct-tour-in 160ms ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .driver-fade .driver-overlay,
+  .driver-fade .driver-popover { animation: none; }
+}
+
+.driver-popover {
+  all: unset;
+  box-sizing: border-box;
+  position: fixed;
+  top: 0;
+  right: 0;
+  z-index: 1000000000;
+  width: 340px;
+  max-width: calc(100vw - 32px);
+  padding: 18px 20px 16px;
+  border-radius: var(--radius-card);
+  background: var(--color-card);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 20px;
+  box-shadow: 0 0 0 1px var(--color-hairline-strong), 0 12px 32px rgb(0 0 0 / 0.28);
+}
+.driver-popover * { box-sizing: border-box; font-family: inherit; }
+.driver-popover-title { margin: 0; font-size: 16px; line-height: 24px; font-weight: 500; color: var(--color-ink); }
+.driver-popover-description { margin: 4px 0 0; font-size: 14px; line-height: 20px; color: var(--color-ink-2); }
+.driver-popover-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-hairline);
+}
+/* lime hanya sebagai tanda kecil di depan "2 dari 6" */
+.driver-popover-progress-text {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--color-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.driver-popover-progress-text::before {
+  content: '';
+  display: inline-block;
+  margin: -2px 8px 0 0;
+  vertical-align: middle;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--color-lime);
+  box-shadow: inset 0 0 0 1px rgb(22 24 27 / 0.25);
+}
+.driver-popover-navigation-btns { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.driver-popover-footer button {
+  all: unset;
+  box-sizing: border-box;
+  display: inline-block;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--radius-control);
+  font-size: 13px;
+  line-height: 32px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  color: var(--color-ink);
+  box-shadow: inset 0 0 0 1px var(--color-hairline-strong);
+  transition: background-color 120ms;
+}
+.driver-popover-footer button:hover { background: var(--color-raised); }
+.driver-popover-footer button:focus-visible { outline: 2px solid var(--color-ink); outline-offset: 2px; }
+.driver-popover-footer .driver-popover-next-btn { background: var(--color-ink); color: #fff; box-shadow: none; }
+.driver-popover-footer .driver-popover-next-btn:hover { background: #2b2e33; }
+.driver-popover-footer .ct-tour-skip { padding: 0 8px; color: var(--color-ink-2); box-shadow: none; }
+.driver-popover-footer .ct-tour-skip:hover { background: none; color: var(--color-ink); text-decoration: underline; text-underline-offset: 3px; }
+.driver-popover-footer .driver-popover-btn-disabled { opacity: 0.5; pointer-events: none; }
+
+.driver-popover-arrow { position: absolute; border: 6px solid var(--color-card); }
+.driver-popover-arrow-side-over,
+.driver-popover-arrow-side-center,
+.driver-popover-arrow-none { display: none; }
+.driver-popover-arrow-side-left { left: 100%; border-color: transparent transparent transparent var(--color-card); }
+.driver-popover-arrow-side-right { right: 100%; border-color: transparent var(--color-card) transparent transparent; }
+.driver-popover-arrow-side-top { top: 100%; border-color: var(--color-card) transparent transparent transparent; }
+.driver-popover-arrow-side-bottom { bottom: 100%; border-color: transparent transparent var(--color-card) transparent; }
+.driver-popover-arrow-side-left.driver-popover-arrow-align-start,
+.driver-popover-arrow-side-right.driver-popover-arrow-align-start { top: 16px; }
+.driver-popover-arrow-side-top.driver-popover-arrow-align-start,
+.driver-popover-arrow-side-bottom.driver-popover-arrow-align-start { left: 16px; }
+.driver-popover-arrow-side-left.driver-popover-arrow-align-end,
+.driver-popover-arrow-side-right.driver-popover-arrow-align-end { bottom: 16px; }
+.driver-popover-arrow-side-top.driver-popover-arrow-align-end,
+.driver-popover-arrow-side-bottom.driver-popover-arrow-align-end { right: 16px; }
+.driver-popover-arrow-side-left.driver-popover-arrow-align-center,
+.driver-popover-arrow-side-right.driver-popover-arrow-align-center { top: 50%; margin-top: -6px; }
+.driver-popover-arrow-side-top.driver-popover-arrow-align-center,
+.driver-popover-arrow-side-bottom.driver-popover-arrow-align-center { left: 50%; margin-left: -6px; }
+
+/* HP: popover jadi lembar di bawah layar (selalu di dalam viewport), tanpa panah */
+@media (max-width: 639.98px) {
+  .driver-popover.ct-tour {
+    top: auto !important;
+    right: 16px !important;
+    bottom: calc(16px + env(safe-area-inset-bottom)) !important;
+    left: 16px !important;
+    width: auto;
+    max-width: none;
+  }
+  .ct-tour .driver-popover-arrow { display: none; }
+}

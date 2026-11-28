@@ -1,4 +1,9 @@
 import { expect, test } from '@playwright/test'
+import { skipTour } from './helpers'
+
+test.beforeEach(async ({ page }, info) => {
+  if (!info.title.startsWith('tur:')) await skipTour(page)
+})
 
 test('HP 390 px: tab Gate-In satu baris tanpa terpotong halaman, kode tidak patah, popover "?" tetap di layar', async ({ page }) => {
   await page.goto('/')
@@ -39,4 +44,34 @@ test('HP 390 px: tab Gate-In satu baris tanpa terpotong halaman, kode tidak pata
     await page.keyboard.press('Escape')
     await expect(panel).toHaveCount(0)
   }
+})
+
+test('tur: HP 390 px, tiap langkah popover seluruhnya di layar dan bagian yang disorot terlihat', async ({ page }) => {
+  await page.goto('/')
+  const vp = page.viewportSize()!
+  const pop = page.locator('.driver-popover')
+  const progress = pop.locator('.driver-popover-progress-text')
+  await expect(pop).toBeVisible({ timeout: 15_000 })
+  for (let i = 1; i <= 6; i++) {
+    await expect(progress).toHaveText(`${i} dari 6`)
+    await page.waitForTimeout(450) // animasi sorotan selesai
+    const b = (await pop.boundingBox())!
+    expect(b.x, `langkah ${i}`).toBeGreaterThanOrEqual(0)
+    expect(b.y, `langkah ${i}`).toBeGreaterThanOrEqual(0)
+    expect(b.x + b.width, `langkah ${i}`).toBeLessThanOrEqual(vp.width)
+    expect(b.y + b.height, `langkah ${i}`).toBeLessThanOrEqual(vp.height)
+    // elemen yang disorot sudah digulir ke layar
+    const r = await page.locator('.driver-active-element').evaluate((e) => {
+      const x = e.getBoundingClientRect()
+      return { top: x.top, bottom: x.bottom }
+    })
+    expect(r.bottom, `langkah ${i}`).toBeGreaterThan(0)
+    expect(r.top, `langkah ${i}`).toBeLessThan(vp.height)
+    if (i < 6) await pop.getByRole('button', { name: 'Lanjut' }).click()
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(vp.width)
+  // rak tidak tertinggal tergulir mendatar (bagian paling mendesak di kiri)
+  await page.keyboard.press('Escape')
+  await expect(pop).toHaveCount(0)
+  expect(await page.locator('[data-tour="rak"]').evaluate((e) => e.closest('.overflow-x-auto')?.scrollLeft ?? 0)).toBe(0)
 })

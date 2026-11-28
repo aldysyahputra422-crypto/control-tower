@@ -156,15 +156,6 @@ describe('keterbacaan awam (§10.5)', () => {
     expect(TERMS.gate.body.join(' ')).toMatch(/Surat Jalan[^]*Gate Pass/)
     expect(TERMS.fefo.body.join(' ')).toMatch(/tengah kelompok/)
   })
-  it('panel "Cara membaca": 5 langkah ≤ 15 kata; legenda memakai 4 kata status yang sama', async () => {
-    const { GUIDE_STEPS, STATUS_LEGEND } = await import('@/lib/tower-view')
-    expect(GUIDE_STEPS).toHaveLength(5)
-    for (const s of GUIDE_STEPS) {
-      const words = `${s.lead} ${s.text} ${s.link?.label ?? ''}`.trim().split(/\s+/).length
-      expect(words, s.lead).toBeLessThanOrEqual(15)
-    }
-    expect(STATUS_LEGEND.map((l) => l.word)).toEqual(['Expired', 'Kritis', 'Waspada', 'Aman'])
-  })
   it('keterangan foto: hanya PNG (hasil stilisasi) yang diklaim "3 warna"', async () => {
     const { isStylisedPhoto, truckPhotoCaption } = await import('@/lib/tower-view')
     expect(isStylisedPhoto('p-1-truck.png')).toBe(true)

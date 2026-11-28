@@ -211,7 +211,7 @@ export function FefoInteractive({ names, skus, today, week, style, children }: {
       {children}
 
       {/* Tangani minggu ini: selalu terlihat, fallback keyboard untuk balok kecil */}
-      <section aria-labelledby="minggu-title" className="mt-6 grid gap-x-6 gap-y-4 border-t border-hairline pt-5 lg:grid-cols-[216px_minmax(0,1fr)]">
+      <section data-tour="minggu" aria-labelledby="minggu-title" className="mt-6 grid gap-x-6 gap-y-4 border-t border-hairline pt-5 lg:grid-cols-[216px_minmax(0,1fr)]">
         <div>
           <div className="flex items-center gap-2">
             <h3 id="minggu-title" className="text-[16px] leading-6 font-medium text-ink">Tangani minggu ini</h3>

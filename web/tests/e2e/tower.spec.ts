@@ -1,4 +1,7 @@
 import { expect, test } from '@playwright/test'
+import { skipTour } from './helpers'
+
+test.beforeEach(({ page }) => skipTour(page))
 
 test('halaman utama memuat semua kartu tanpa error konsol', async ({ page }) => {
   const errors: string[] = []

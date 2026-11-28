@@ -1,5 +1,8 @@
 import { expect, test } from '@playwright/test'
 import path from 'node:path'
+import { skipTour } from './helpers'
+
+test.beforeEach(({ page }) => skipTour(page))
 
 const TRUCK = path.join(__dirname, 'fixtures', 'truck.jpg')
 

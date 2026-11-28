@@ -3,7 +3,7 @@ import { connection } from 'next/server'
 import { Suspense } from 'react'
 import { PanelHead } from '@/components/ui/CardTitle'
 import { TermInfo } from '@/components/ui/TermInfo'
-import { ReadingGuide } from '@/components/guide/ReadingGuide'
+import { GuidedTour } from '@/components/guide/GuidedTour'
 import { Tag } from '@/components/ui/Badge'
 import { BigNumber } from '@/components/ui/BigNumber'
 import { Rail } from '@/components/ui/Rail'
@@ -80,6 +80,7 @@ function Dashboard({ d, demo }: { d: TowerData; demo: boolean }) {
       <Suspense>
       <KpiCard
         id="var"
+        tour="ringkasan"
         className="xl:col-span-3 xl:self-start"
         title="Value at Risk"
         plain={TERMS.var.plain}
@@ -210,7 +211,7 @@ async function Tower({ searchParams }: { searchParams: SP }) {
   return <Dashboard d={d} demo={process.env.DEMO_MODE === 'true'} />
 }
 
-/** Filter butuh searchParams + daftar gudang: Suspense sendiri, supaya judul dan panduan ada di shell statis. */
+/** Filter butuh searchParams + daftar gudang: Suspense sendiri, supaya judul ada di shell statis. */
 async function TowerFilters({ searchParams }: { searchParams: SP }) {
   await connection()
   await ensureSeeded()
@@ -247,7 +248,7 @@ function TowerSkeleton() {
 }
 
 export default function ControlTowerPage({ searchParams }: { searchParams: SP }) {
-  // Judul dan panel "Cara membaca" di luar Suspense: masuk shell statis, tampil sebelum data (LCP lebih awal).
+  // Judul di luar Suspense: masuk shell statis, tampil sebelum data (LCP lebih awal). Tur tanpa UI, juga di luar Suspense.
   return (
     <div className="mx-auto w-full max-w-[1680px] px-3 pb-6 md:px-4">
       <ProjectStrip />
@@ -259,7 +260,6 @@ export default function ControlTowerPage({ searchParams }: { searchParams: SP })
               <TowerFilters searchParams={searchParams} />
             </Suspense>
           </Header>
-          <ReadingGuide />
           <div className="mt-6">
             <Suspense fallback={<TowerSkeleton />}>
               <Tower searchParams={searchParams} />
@@ -267,6 +267,7 @@ export default function ControlTowerPage({ searchParams }: { searchParams: SP })
           </div>
         </main>
       </div>
+      <GuidedTour />
     </div>
   )
 }

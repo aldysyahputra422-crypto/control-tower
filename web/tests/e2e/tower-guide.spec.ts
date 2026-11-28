@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { TOUR_SEEN_KEY, skipTour } from './helpers'
 
 /** Semua tombol "?" yang wajib ada (§10.5): tiap judul panel dan tiap KPI. */
 const INFO = [
@@ -6,29 +7,68 @@ const INFO = [
   'Demurrage', 'Matriks FEFO', 'Suhu', 'Tangani minggu ini', 'Advisor', 'Log Gate-In',
 ]
 
-test('"Cara membaca" terbuka di kunjungan pertama, bisa ditutup, tetap tertutup setelah muat ulang, dibuka lagi dari tombol atas', async ({ page }) => {
-  await page.goto('/')
-  const guide = page.getByRole('region', { name: 'Cara membaca dasbor ini' })
-  await expect(guide).toBeVisible()
-  await expect(guide.getByRole('listitem')).toHaveCount(5)
-  for (const w of ['Expired', 'Kritis', 'Waspada', 'Aman', 'Normal', 'Menyimpang']) await expect(guide).toContainText(w)
-  await expect(guide.getByRole('link', { name: 'Portal sopir' })).toHaveAttribute('href', '/checkin')
+test.beforeEach(async ({ page }, info) => {
+  if (!info.title.startsWith('tur:')) await skipTour(page)
+})
 
-  await guide.getByRole('button', { name: 'Tutup panduan' }).click()
-  await expect(guide).toBeHidden()
-  const toggle = page.getByRole('button', { name: 'Cara membaca', exact: true })
-  await expect(toggle).toBeFocused()
-  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+test('tur: muncul di kunjungan pertama, Lanjut, Esc menutup, tidak muncul lagi setelah muat ulang, tombol memutar ulang dari 1', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.goto('/')
+  const pop = page.locator('.driver-popover')
+  const progress = pop.locator('.driver-popover-progress-text')
+  await expect(pop).toBeVisible({ timeout: 15_000 })
+  await expect(progress).toHaveText('1 dari 6')
+  await expect(page.getByRole('dialog', { name: 'Baca angka ini dulu' })).toBeVisible()
+  await expect(page.locator('.driver-overlay')).toBeVisible()
+  await expect(page.locator('[data-tour="ringkasan"]')).toHaveClass(/driver-active-element/)
+  await expect(pop.getByRole('button', { name: 'Kembali' })).toBeHidden()
+  await expect(pop.getByRole('button', { name: 'Lanjut' })).toBeFocused()
+
+  await pop.getByRole('button', { name: 'Lanjut' }).click()
+  await expect(progress).toHaveText('2 dari 6')
+  await expect(page.locator('[data-tour="rak"]')).toHaveClass(/driver-active-element/)
+  await expect(pop.getByRole('button', { name: 'Kembali' })).toBeVisible()
+  await expect(pop.getByRole('button', { name: 'Lewati' })).toBeVisible()
+
+  // ditutup di langkah tengah → dianggap sudah dilihat
+  await page.keyboard.press('Escape')
+  await expect(pop).toHaveCount(0)
+  await expect(page.locator('.driver-overlay')).toHaveCount(0)
+  expect(await page.evaluate((k) => localStorage.getItem(k), TOUR_SEEN_KEY)).toBe('1')
 
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Matriks FEFO per gudang' })).toBeVisible()
-  await expect(page.getByRole('region', { name: 'Cara membaca dasbor ini' })).toHaveCount(0)
+  await page.waitForTimeout(4_000) // lewat jeda mulai otomatis (≈ 2–3 dtk)
+  await expect(pop).toHaveCount(0)
 
+  const btn = page.getByRole('button', { name: 'Cara membaca', exact: true })
+  await btn.click()
+  await expect(progress).toHaveText('1 dari 6')
+  for (let i = 2; i <= 6; i++) {
+    await pop.getByRole('button', { name: 'Lanjut' }).click()
+    await expect(progress).toHaveText(`${i} dari 6`)
+  }
+  await pop.getByRole('button', { name: 'Kembali' }).click()
+  await expect(progress).toHaveText('5 dari 6')
+  await pop.getByRole('button', { name: 'Lanjut' }).click()
+  await pop.getByRole('button', { name: 'Selesai' }).click()
+  await expect(pop).toHaveCount(0)
+  await expect(btn).toBeFocused()
+  expect(errors).toEqual([])
+})
+
+test('tur: Lewati menutup dan langkah tanpa elemen dilewati', async ({ page }) => {
+  await page.goto('/')
+  const pop = page.locator('.driver-popover')
+  await expect(pop).toBeVisible({ timeout: 15_000 })
+  await pop.getByRole('button', { name: 'Lewati' }).click()
+  await expect(pop).toHaveCount(0)
+
+  // panel Advisor tidak ada (mis. data kosong / gagal): tur jalan dengan 5 langkah, tanpa error
+  await page.locator('[data-tour="saran"]').evaluate((e) => e.removeAttribute('data-tour'))
   await page.getByRole('button', { name: 'Cara membaca', exact: true }).click()
-  await expect(guide).toBeVisible()
-  await expect(guide.getByRole('heading', { name: 'Cara membaca dasbor ini' })).toBeFocused()
-  await page.reload()
-  await expect(page.getByRole('region', { name: 'Cara membaca dasbor ini' })).toBeVisible()
+  await expect(pop.locator('.driver-popover-progress-text')).toHaveText('1 dari 5')
 })
 
 test('tiap judul panel dan tiap KPI punya tombol "?" yang bisa diakses', async ({ page }) => {

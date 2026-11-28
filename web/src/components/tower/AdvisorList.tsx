@@ -41,7 +41,7 @@ export function AdvisorList({ advice, warehouses, fefo, className = '' }: {
   const where = (a: Advice) => name.get(a.warehouseCode) ?? a.warehouseCode
   const [lead, ...rest] = advice
   return (
-    <Card id="advisor" tabIndex={-1} aria-labelledby="advisor-title" className={`flex flex-col scroll-mt-4 outline-none ${className}`}>
+    <Card id="advisor" data-tour="saran" tabIndex={-1} aria-labelledby="advisor-title" className={`flex flex-col scroll-mt-4 outline-none ${className}`}>
       <PanelHead
         title="Advisor: aksi teratas"
         titleId="advisor-title"

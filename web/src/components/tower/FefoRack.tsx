@@ -44,9 +44,9 @@ function timeWIB(iso: string | null): string | null {
   return new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit' }).format(new Date(iso))
 }
 
-function Temps({ w }: { w: Wh }) {
+function Temps({ w, tour }: { w: Wh; tour?: string }) {
   return (
-    <ul aria-label={`Suhu terkini di ${w.name}`} className="mt-3 flex flex-col gap-1">
+    <ul data-tour={tour} aria-label={`Suhu terkini di ${w.name}`} className="mt-3 flex flex-col gap-1">
       {w.zones.map((z) => {
         const bad = z.status === 'menyimpang'
         const note = tempNote(z)
@@ -88,11 +88,12 @@ function blocksHtml(blocks: Block[], wh: string): string {
   }).join('')
 }
 
-function RackRow({ row, trackH }: { row: ReturnType<typeof rackSummary>['rows'][number]; trackH: number }) {
+/** `first`: baris teratas menjadi sasaran tur (rak + suhu). */
+function RackRow({ row, trackH, first }: { row: ReturnType<typeof rackSummary>['rows'][number]; trackH: number; first?: boolean }) {
   const w = row.wh as Wh
   const blocks = layoutRow(w.batches)
   return (
-    <div data-testid={`fefo-${w.code}`} className="grid gap-x-6 gap-y-3 border-t border-hairline pt-4 pb-5 first:border-t-0 lg:grid-cols-[216px_minmax(0,1fr)]">
+    <div data-testid={`fefo-${w.code}`} data-tour={first ? 'rak' : undefined} className="grid gap-x-6 gap-y-3 border-t border-hairline pt-4 pb-5 first:border-t-0 lg:grid-cols-[216px_minmax(0,1fr)]">
       <div>
         <div className="flex items-baseline justify-between gap-2">
           <h3 className="text-[16px] leading-6 font-medium text-ink">{w.name}</h3>
@@ -105,7 +106,7 @@ function RackRow({ row, trackH }: { row: ReturnType<typeof rackSummary>['rows'][
             return <BigNumber size="row" prefix={p.prefix} value={p.value} unit={p.unit || undefined} dataRp={row.valueAtRisk} testId={`fefo-var-${w.code}`} />
           })()}
         </div>
-        <Temps w={w} />
+        <Temps w={w} tour={first ? 'suhu' : undefined} />
       </div>
 
       <div className="min-w-0">
@@ -285,7 +286,7 @@ export function FefoRack({ fefo, today, className = '' }: { fefo: TowerData['fef
                 </div>
               </div>
               {/* Suspense per rak: hidrasi per gudang dalam task terpisah */}
-              {sum.rows.map((r) => <Suspense key={r.code}><RackRow row={r} trackH={trackH} /></Suspense>)}
+              {sum.rows.map((r, i) => <Suspense key={r.code}><RackRow row={r} trackH={trackH} first={i === 0} /></Suspense>)}
             </div>
           </div>
           <div className="flex flex-col gap-1 border-t border-hairline pt-3 text-[12px] leading-4 text-muted sm:flex-row sm:items-center sm:justify-between">

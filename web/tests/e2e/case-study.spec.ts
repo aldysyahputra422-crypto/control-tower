@@ -1,5 +1,8 @@
 import { expect, test } from '@playwright/test'
 import { VIDEO_READY } from '../../src/lib/case-study-copy'
+import { skipTour } from './helpers'
+
+test.beforeEach(({ page }) => skipTour(page))
 
 test('studi kasus: VaR sama dengan kartu di dasbor, atribusi CC BY 4.0, video tersembunyi bila belum ada, tanpa error konsol', async ({ page }) => {
   const errors: string[] = []

@@ -13,7 +13,7 @@ export function TrucksToday({ rows, selected }: { rows: Row[]; selected: string 
   const used = rows.reduce((a, r) => a + r.used, 0)
   const cap = rows.reduce((a, r) => a + r.capacity, 0)
   return (
-    <Card aria-labelledby="truk-title" className="flex flex-col">
+    <Card data-tour="truk" aria-labelledby="truk-title" className="flex flex-col">
       <PanelHead
         title="Truk hari ini"
         titleId="truk-title"

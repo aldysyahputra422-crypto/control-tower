@@ -22,13 +22,15 @@ type Props = {
   children?: ReactNode
   className?: string
   id?: string
+  /** Sasaran tur (`data-tour`). */
+  tour?: string
 }
 
 /** Kartu KPI: judul + "?" + petunjuk satu baris, angka kunci 28/500, perubahan sebagai teks tenang. */
-export function KpiCard({ title, plain, explain, info, value, change, aside, headerRight, context, children, className = '', id }: Props) {
+export function KpiCard({ title, plain, explain, info, value, change, aside, headerRight, context, children, className = '', id, tour }: Props) {
   const titleId = id ? `${id}-title` : undefined
   return (
-    <Card aria-labelledby={titleId} className={`flex flex-col ${className}`} id={id}>
+    <Card aria-labelledby={titleId} className={`flex flex-col ${className}`} id={id} data-tour={tour}>
       <PanelHead title={title} titleId={titleId} plain={plain} info={info} hint={explain} right={headerRight} />
       <div className="mt-5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
         {value}
