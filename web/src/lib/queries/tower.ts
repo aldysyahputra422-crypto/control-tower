@@ -372,5 +372,5 @@ export async function getGateLog(
         editable: demo ? b.scope === scope : true,
       }
     })
-    .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : rank(a.warehouseCode) - rank(b.warehouseCode) || a.slot - b.slot))
+    .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : rank(a.warehouseCode) - rank(b.warehouseCode) || a.slot - b.slot || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)))
 }
