@@ -1,0 +1,50 @@
+import { expect, test } from '@playwright/test'
+
+test('studi kasus: VaR sama dengan kartu di dasbor, atribusi CC BY 4.0, poster video, tanpa error konsol', async ({ page }) => {
+  const errors: string[] = []
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
+  page.on('pageerror', (e) => errors.push(e.message))
+
+  await page.goto('/')
+  const homeVar = page.getByTestId('kpi-var')
+  await expect(homeVar).toContainText('Rp')
+  const homeRp = await homeVar.getAttribute('data-rp')
+  const homeText = (await homeVar.textContent())!.replace(/\s+/g, ' ').trim()
+
+  await page.goto('/studi-kasus')
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('4 gudang produk dingin')
+  for (const name of ['Masalah', 'Pendekatan', 'Dampak di data demo', 'Asal data', 'Atribusi data', 'Keterbatasan', 'Kredit']) {
+    await expect(page.getByRole('heading', { level: 2, name, exact: true })).toBeVisible()
+  }
+
+  // angka hidup, bukan tulisan tangan: Rp mentah dan teks tampilan sama persis dengan dasbor
+  const csVar = page.getByTestId('cs-var')
+  await expect(csVar).toHaveAttribute('data-rp', homeRp!)
+  expect((await csVar.textContent())!.replace(/\s+/g, ' ').trim()).toBe(homeText)
+  await expect(page.getByTestId('cs-demurrage')).toContainText('Rp')
+  await expect(page.getByTestId('cs-demurrage-block')).toContainText(/\d+ truk ditolak sistem dalam 30 hari/)
+  await expect(page.getByTestId('cs-akurasi')).toHaveText(/^\d{2},\d%$/)
+
+  // atribusi DataCo dengan lisensi
+  const attr = page.getByTestId('atribusi')
+  await expect(attr).toContainText('DataCo SMART SUPPLY CHAIN FOR BIG DATA ANALYSIS')
+  await expect(attr).toContainText('Mendeley Data')
+  await expect(attr.getByRole('link', { name: 'CC BY 4.0' })).toHaveAttribute('href', 'https://creativecommons.org/licenses/by/4.0/')
+  await expect(attr.getByRole('link', { name: /8gx2fvg2k6\/5/ })).toHaveAttribute('href', 'https://data.mendeley.com/datasets/8gx2fvg2k6/5')
+
+  // tabel asal data: asli vs simulasi
+  const table = page.getByRole('table')
+  await expect(table.getByRole('row', { name: /Pola keterlambatan pengiriman/ })).toContainText('Asli (DataCo)')
+  await expect(table.getByRole('row', { name: /Penolakan truk 30 hari/ })).toContainText('Simulasi')
+
+  // public/demo-wa.mp4 belum ada → poster
+  await expect(page.getByTestId('video-poster')).toContainText('Video demo WhatsApp menyusul')
+
+  // rail menandai halaman ini (desktop); halaman tidak menggulir mendatar
+  const vw = page.viewportSize()!.width
+  if (vw >= 768) {
+    await expect(page.getByRole('navigation', { name: 'Navigasi utama' }).getByRole('link', { name: 'Studi kasus' })).toHaveAttribute('aria-current', 'page')
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(vw)
+  expect(errors).toEqual([])
+})

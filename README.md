@@ -1,22 +1,129 @@
-# Control Tower Multi-Gudang & Cold-Chain
+# Control Tower · Gudang Dingin Jawa Timur
 
-Data: DataCo SMART SUPPLY CHAIN FOR BIG DATA ANALYSIS, Constante et al., Mendeley Data, CC BY 4.0, https://data.mendeley.com/datasets/8gx2fvg2k6/5
+Proyek portofolio: pusat kendali untuk 4 gudang produk dingin milik **perusahaan fiktif** di Jawa Timur
+(Kejayan, Sidoarjo, Mojokerto, Surabaya) dengan 2 pabrik (Pandaan, Gresik).
 
-## Local setup
+**Masalahnya.** Susu, yoghurt, keju dan frozen food punya umur simpan pendek. Kalau gudang tidak tahu batch mana
+yang harus keluar lebih dulu (FEFO), stok kedaluwarsa dan dibuang. Gudang hanya sanggup membongkar 2 truk per hari,
+jadi truk ketiga yang datang tanpa jadwal menginap dan perusahaan membayar biaya menunggu (demurrage). Rute pabrik
+yang rutin terlambat dan stok sistem yang tidak cocok dengan rak menambah biaya yang tidak terlihat. Dasbor ini
+menunjukkan nilai stok yang terancam dalam Rupiah, rute yang terlambat, kuota truk per hari, dan saran tindakan yang
+bisa dijelaskan langkah hitungnya. Portal sopir menegakkan kuota 2 truk/gudang/hari di database.
 
-Repo ada di `~/Documents` (iCloud). Folder berat memakai konvensi `.nosync` agar tidak disinkronkan dan tidak kena flag hidden macOS:
-`web/node_modules -> node_modules.nosync`, `web/.next -> .next.nosync`, `pipeline/.venv -> .venv.nosync` (semua symlink, di-gitignore).
-`npm install` mengganti symlink `node_modules` dengan direktori nyata; skrip `web/scripts/nosync.sh` (dipanggil lewat `postinstall`) memulihkannya otomatis, jadi `npm install` aman dijalankan kapan saja (diverifikasi dua kali berturut-turut). Pada checkout baru `npm install` langsung membuat layout ini. Untuk `pipeline/.venv` buat manual: `mv .venv .venv.nosync && ln -s .venv.nosync .venv`.
+Ringkasan 2 menit untuk pembaca non-teknis: halaman **`/studi-kasus`** di aplikasi.
 
-**Postgres (Postgres.app 17, kompatibel dengan 16 dan Neon).** Homebrew tidak bisa memasang postgresql@16 di macOS 14 (cmake gagal build), jadi dipakai binary Postgres.app. Setup satu kali:
+| Dasbor (`/`, 1440 px) | Portal sopir (`/checkin`, HP) |
+|---|---|
+| ![Dasbor Control Tower](docs/screenshots/dasbor.png) | ![Portal sopir](docs/screenshots/portal-sopir.png) |
 
-    B=/Applications/Postgres.app/Contents/Versions/17/bin
-    D="$HOME/Library/Application Support/Postgres/var-17"
-    $B/initdb -D "$D" -U $(whoami) --auth=trust -E UTF8 --locale=en_US.UTF-8
-    $B/pg_ctl -D "$D" -l "$D/server.log" -o "-p 5432" -w start
-    $B/createdb control_tower && $B/createdb control_tower_test
+## Arsitektur
 
-Start/stop berikutnya: `$B/pg_ctl -D "$D" -l "$D/server.log" -w start` dan `$B/pg_ctl -D "$D" stop`. Tidak ada login item.
+```
+DataCo (asli) ──► pipeline Python (uv) ──► seed CSV ──► Postgres
+  + simulasi: SKU, batch, suhu, cycle count,              ▲
+    retur, booking, penolakan (seed acak 42)              │
+                                                          │
+Next.js (App Router) ── /  /checkin  /studi-kasus ────────┤
+                     ── API: booking, kuota, foto ────────┘
+                     ── WhatsApp: OpenWA lokal, atau pratinjau bila OPENWA_URL kosong
+```
 
-**Web** (Node 24 via nvm): `cd web && npm install`, salin `.env.example` ke `.env.local` (isi dua URL DB), lalu
-`npm run db:migrate && npm run db:seed` (seed digeser ke hari ini WIB), `npm test`, `npm run dev`.
+- `pipeline/`: unduh → bersihkan → simulasi → ekspor seed (`out/seed/*.csv`, skema di `out/seed/SCHEMA.md`).
+  Notebook `pipeline/notebooks/analysis.ipynb` menjelaskan pembersihan DataCo dan setiap asumsi simulasi.
+- `web/`: Next.js + Tailwind + Drizzle. Kuota dikunci dengan advisory lock Postgres + batasan unik
+  (gudang, tanggal, slot); Advisor berbasis aturan (`web/src/lib/domain/advisor.ts`), tanpa ML.
+- Demo online: tiap pengunjung punya sandbox (cookie), WhatsApp tampil sebagai pratinjau.
+
+## Menjalankan lokal
+
+Kebutuhan: macOS, Node 24 (nvm), [uv](https://docs.astral.sh/uv/), Postgres.app 17.
+
+**Konvensi `.nosync` (repo di folder iCloud).** Folder berat tidak ikut sinkron: `web/node_modules → node_modules.nosync`,
+`web/.next → .next.nosync`, `pipeline/.venv → .venv.nosync` (symlink, di-gitignore). `npm install` menjalankan
+`web/scripts/nosync.sh` lewat `postinstall` dan memulihkan symlink otomatis. Untuk venv pada checkout baru:
+`cd pipeline && uv sync && mv .venv .venv.nosync && ln -s .venv.nosync .venv`.
+
+**1. Postgres (Postgres.app 17).** Homebrew `postgresql@16` gagal build di macOS 14, jadi dipakai binary Postgres.app
+(kompatibel dengan 16 dan Neon). Sekali saja:
+
+```sh
+B=/Applications/Postgres.app/Contents/Versions/17/bin
+D="$HOME/Library/Application Support/Postgres/var-17"
+$B/initdb -D "$D" -U $(whoami) --auth=trust -E UTF8 --locale=en_US.UTF-8
+$B/pg_ctl -D "$D" -l "$D/server.log" -o "-p 5432" -w start
+$B/createdb control_tower && $B/createdb control_tower_test
+```
+
+Berikutnya: `$B/pg_ctl -D "$D" -l "$D/server.log" -w start` / `$B/pg_ctl -D "$D" stop` (tanpa login item).
+
+**2. Pipeline (opsional, seed sudah di-commit).** Taruh `DataCoSupplyChainDataset.csv` di `pipeline/data/raw/`
+(tidak di-commit; tanpa file ini pipeline memakai distribusi cadangan), lalu:
+
+```sh
+cd pipeline
+uv sync
+uv run pipeline build --anchor 2026-11-27 --out out/seed
+uv run pytest
+uv run jupyter nbconvert --execute --to notebook --inplace notebooks/analysis.ipynb
+```
+
+**3. Web.**
+
+```sh
+cd web
+npm install
+cp .env.example .env.local        # isi DATABASE_URL dan DATABASE_URL_TEST
+npm run db:migrate && npm run db:seed   # tanggal seed digeser ke hari ini (WIB)
+npm test                          # unit + DB
+npm run e2e                       # Playwright; jangan bersamaan dengan npm test (DB uji sama)
+npm run dev                       # http://localhost:3000
+```
+
+`DEMO_MODE=true` menyalakan sandbox per pengunjung dan batas 20 percobaan booking per sesi.
+
+**4. WhatsApp sungguhan (opsional): OpenWA dari source, tanpa Docker.**
+
+```sh
+git clone https://github.com/rmyndharis/OpenWA && cd OpenWA
+nvm use 22 && npm ci
+ENGINE_TYPE=baileys npm run dev   # wajib baileys; API di http://localhost:2785/api, API key di data/.api-key
+```
+
+Buat satu sesi, scan QR dari `GET /api/sessions/{id}/qr`, lalu isi `OPENWA_URL`, `OPENWA_API_KEY`,
+`OPENWA_SESSION_ID` (dan `PUBLIC_PORTAL_URL`) di `web/.env.local`. Tanpa variabel itu pesan hanya dipratinjau.
+Baileys adalah klien WhatsApp tidak resmi: pakai nomor cadangan.
+
+## Asal data dan atribusi
+
+| Data | Sumber |
+|---|---|
+| Distribusi keterlambatan kirim (rasio aktual/jadwal, p10/p50/p90 ≈ 0,6/1,25/2,0) | **Asli**, DataCo |
+| Pola pesanan per hari (hasilnya hampir datar, ±1%) | **Asli**, DataCo |
+| SKU, harga, batch, kedaluwarsa, suhu, cycle count, rusak/retur, booking, penolakan | Simulasi, asumsi di `pipeline/src/pipeline/simulate.py` |
+
+Tiap rute mengambil pita kuantil tetap dari distribusi DataCo; dua rute sengaja lambat (Gresik → Kejayan, koridor
+terpanjang; Pandaan → Surabaya, tol Porong–Waru yang padat).
+
+> Constante, F., Silva, F., & Pereira, A. (2019). *DataCo SMART SUPPLY CHAIN FOR BIG DATA ANALYSIS* (V5).
+> Mendeley Data. https://doi.org/10.17632/8gx2fvg2k6.5 · https://data.mendeley.com/datasets/8gx2fvg2k6/5 ·
+> Lisensi [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+> Diunduh lewat mirror Kaggle. Diolah: hanya kolom pengiriman dan pesanan, baris jadwal 0 hari dibuang,
+> rasio dibatasi 0,6–2,5, lalu diskalakan ke rute Jawa Timur.
+
+Nama perusahaan, pabrik, gudang, produk dan sopir fiktif. Tidak ada nama atau logo merek nyata.
+
+## Kredit
+
+- Data: DataCo Smart Supply Chain, Constante, Silva & Pereira, CC BY 4.0 (di atas).
+- Arah visual: metode **unslop** oleh Damir Sokolovsky ([@heydamir](https://x.com/heydamir)), CC BY 4.0.
+- WhatsApp lokal: [OpenWA](https://github.com/rmyndharis/OpenWA), MIT.
+- Font Geist, ikon Lucide.
+
+## Keterbatasan
+
+- Hampir semua data simulasi; angka Rupiah menunjukkan cara kerja alat, bukan hasil gudang nyata.
+- Bukan sistem produksi: tanpa login per peran, tanpa integrasi ERP.
+- WhatsApp di versi online hanya pratinjau; pengiriman sungguhan butuh OpenWA lokal.
+- Foto sopir diubah jadi gambar 3 nada di browser sebelum diunggah. Ini mengurangi detail wajah, bukan anonimisasi
+  sempurna, dan hanya dijamin di klien (API masih menerima JPEG dari klien lain).
+- Ambang akurasi stok 98%, batas rusak/retur 2%, dan biaya menginap Rp 750.000/truk/malam adalah asumsi proyek.
