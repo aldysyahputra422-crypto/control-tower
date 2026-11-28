@@ -291,7 +291,7 @@ export function FefoRack({ fefo, today, className = '' }: { fefo: TowerData['fef
               <span>{time ? `Suhu terkini ${time} WIB · ` : ''}{TERMS.suhu.hint}</span>
             </span>
             <span>
-              Klik balok untuk detail batch · panah untuk pindah balok · balok di tengah kelompok harinya
+              Klik balok untuk detail batch · panah untuk pindah balok · tiap balok berada di kolom hari kedaluwarsanya
             </span>
           </div>
         </FefoInteractive>

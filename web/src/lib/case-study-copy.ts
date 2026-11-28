@@ -61,7 +61,7 @@ export const APPROACH = {
   decisions: [
     {
       lead: 'Truk ketiga selalu ditolak.',
-      body: 'Portal menolak pendaftaran ketiga di hari yang sama, juga saat dua sopir mendaftar bersamaan. Kami mencobanya 20 kali, dan selalu hanya satu yang masuk.',
+      body: 'Portal menolak pendaftaran ketiga di hari yang sama, juga saat dua sopir mendaftar bersamaan.',
     },
     {
       lead: 'Nomor surat jalan jadi kode booking.',

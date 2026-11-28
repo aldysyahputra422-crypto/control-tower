@@ -356,7 +356,7 @@ export const TERMS = {
   },
   minggu: {
     label: 'Tangani minggu ini', title: 'Apa yang masuk daftar ini?',
-    hint: 'Kerjakan ini dulu: batch diblokir, lalu Kritis yang habis dalam 7 hari. Klik baris untuk melihat baloknya.',
+    hint: 'Kerjakan ini dulu: batch diblokir, lalu Kritis, sisa umur ≤ 7 hari. Klik baris untuk melihat baloknya.',
     body: [
       'Batch Expired (diblokir, jangan dikirim) dan batch Kritis yang kedaluwarsa dalam 7 hari.',
       'Angka di kotak = sisa hari sebelum kedaluwarsa.',
