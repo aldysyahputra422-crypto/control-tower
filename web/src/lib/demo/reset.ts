@@ -1,7 +1,9 @@
 // Reset demo harian. Sengaja memakai import relatif (bukan alias '@/') agar bisa dibundel
 // oleh Netlify Functions tanpa konfigurasi path tambahan.
+import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
+import { pool } from '../db/client'
 import { loadSeed } from '../db/seed'
 import { photoStore } from '../storage/photos'
 
@@ -45,9 +47,27 @@ export function resolveSeedDir(env: Env = process.env): string {
   return hit
 }
 
+const fingerprints = new Map<string, string>()
+
+/** Sidik jari isi seed (sha256 semua CSV, urut nama); di-cache per folder per instance. */
+export function seedFingerprint(dir: string): string {
+  const hit = fingerprints.get(dir)
+  if (hit) return hit
+  const h = crypto.createHash('sha256')
+  for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.csv')).sort()) {
+    h.update(f).update('\0').update(fs.readFileSync(path.join(dir, f)))
+  }
+  const fp = h.digest('hex').slice(0, 16)
+  fingerprints.set(dir, fp)
+  return fp
+}
+
 /** Muat ulang seed bergeser ke `today` (WIB) dan hapus semua foto unggahan pengunjung. */
 export async function dailyReset(today: string, opts: { seedDir?: string } = {}): Promise<void> {
   assertResetAllowed()
-  await loadSeed(opts.seedDir ?? resolveSeedDir(), today)
+  const dir = opts.seedDir ?? resolveSeedDir()
+  await loadSeed(dir, today)
+  // Cap versi seed (hex murni, aman diinline): ensureSeeded memuat ulang bila isi seed berubah.
+  await pool.query(`COMMENT ON TABLE demand_daily IS 'seed:${seedFingerprint(dir)}'`)
   await photoStore.clear()
 }

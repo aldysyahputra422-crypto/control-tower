@@ -104,6 +104,25 @@ describe('seed awal database kosong / basi', () => {
     expect(await seededDay(pool)).toBe(todayWIB())
   })
 
+  it('sidik jari seed beda: memuat ulang sekali, lalu no-op', async () => {
+    const today = todayWIB()
+    expect(await seedIfNeeded(today)).toBe(true)
+    expect((await pool.query(`select obj_description('public.demand_daily'::regclass, 'pg_class') c`)).rows[0].c).toMatch(/^seed:[0-9a-f]{16}$/)
+    await pool.query(`comment on table demand_daily is 'seed:lama'`)
+    await pool.query(`insert into attempts (scope, day, count) values ('x', $1, 1)`, [today])
+    expect(await seedIfNeeded(today)).toBe(true)
+    expect((await pool.query('select count(*)::int n from attempts')).rows[0].n).toBe(0)
+    expect(await seedIfNeeded(today)).toBe(false)
+  })
+
+  it('sidik jari sama: no-op', async () => {
+    const today = todayWIB()
+    await seedIfNeeded(today)
+    await pool.query(`insert into attempts (scope, day, count) values ('x', $1, 1)`, [today])
+    expect(await seedIfNeeded(today)).toBe(false)
+    expect((await pool.query('select count(*)::int n from attempts')).rows[0].n).toBe(1)
+  })
+
   it('ensureSeeded no-op tanpa DEMO_MODE', async () => {
     delete process.env.DEMO_MODE
     await ensureSeeded()

@@ -3,7 +3,7 @@
 import type { PoolClient } from 'pg'
 import { pool } from '../db/client'
 import { todayWIB } from '../domain/dates'
-import { dailyReset } from './reset'
+import { dailyReset, resolveSeedDir, seedFingerprint } from './reset'
 
 // Kunci advisory (sesi) khusus seeding awal; angka bebas, unik di aplikasi ini.
 const SEED_LOCK = 0x5eed_c7
@@ -20,12 +20,21 @@ export async function seededDay(client: Pick<PoolClient, 'query'>): Promise<stri
   return r.rows[0].day ?? null
 }
 
-async function needsSeed(client: PoolClient, today: string): Promise<boolean> {
-  return (await seededDay(client)) !== today
+/** Sidik jari seed yang tersimpan (COMMENT pada demand_daily), atau null bila belum ada. */
+async function storedFingerprint(client: Pick<PoolClient, 'query'>): Promise<string | null> {
+  const r = await client.query(`select obj_description('public.demand_daily'::regclass, 'pg_class') as c`)
+  const c: string | null = r.rows[0]?.c ?? null
+  return c?.startsWith('seed:') ? c.slice(5) : null
+}
+
+async function needsSeed(client: PoolClient, today: string, fingerprint: string): Promise<boolean> {
+  if ((await seededDay(client)) !== today) return true
+  return (await storedFingerprint(client)) !== fingerprint
 }
 
 /**
- * Bila database kosong ATAU seed bertanggal selain `today` (reset terjadwal terlewat), jalankan
+ * Bila database kosong, seed bertanggal selain `today` (reset terjadwal terlewat), ATAU isi seed berubah
+ * (sidik jari beda dengan cap di database), jalankan
  * dailyReset(today) satu kali. Aman terhadap permintaan paralel/antar-instance: kunci advisory + cek ulang
  * di dalam kunci.
  * @returns true bila seeding dijalankan oleh pemanggil ini.
@@ -37,10 +46,11 @@ export async function seedIfNeeded(
   const client = await pool.connect()
   let destroy = false
   try {
-    if (!(await needsSeed(client, today))) return false
+    const fp = seedFingerprint(opts.seedDir ?? resolveSeedDir())
+    if (!(await needsSeed(client, today, fp))) return false
     await client.query('select pg_advisory_lock($1)', [SEED_LOCK])
     try {
-      if (!(await needsSeed(client, today))) return false
+      if (!(await needsSeed(client, today, fp))) return false
       await dailyReset(today, opts)
       return true
     } finally {
