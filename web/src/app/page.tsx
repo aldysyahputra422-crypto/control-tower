@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import { connection } from 'next/server'
+import Link from 'next/link'
 import { Suspense } from 'react'
 import { PanelHead } from '@/components/ui/CardTitle'
 import { TermInfo } from '@/components/ui/TermInfo'
@@ -29,6 +30,8 @@ import { parseTowerFilters } from '@/lib/queries/filters'
 import { getTowerData, type TowerData } from '@/lib/queries/tower'
 import { getScope } from '@/lib/session'
 import { ensureSeeded } from '@/lib/demo/ensure-seeded'
+
+const DEMO_TRY_WAREHOUSE = 'KJY'
 
 export const metadata: Metadata = {
   title: 'Control Tower · Gudang Dingin Jawa Timur',
@@ -93,7 +96,6 @@ function Dashboard({ d, demo }: { d: TowerData; demo: boolean }) {
         <div className="mt-4 border-t border-hairline pt-3">
           <p className="flex items-center gap-1.5 text-[13px] text-ink-2">
             Nilai waspada <span className="text-muted">(31–90 hari lagi)</span>
-            <TermInfo term="waspada" />
           </p>
           <p className="mt-0.5 text-[14px] tabular-nums">
             <span className="font-medium text-ink">{formatRupiah(kpi.nilaiWaspada)}</span>
@@ -104,12 +106,12 @@ function Dashboard({ d, demo }: { d: TowerData; demo: boolean }) {
         <div className="mt-5 grid grid-cols-2 gap-4 border-t border-hairline pt-4 xl:grid-cols-1">
           <KpiStat
             label="Akurasi stok" value={formatPct(kpi.stockAccuracy)} change={accChange} testId="kpi-akurasi"
-            context={accuracyContext(kpi.stockAccuracy)} info={<TermInfo term="akurasi" />}
+            context={accuracyContext(kpi.stockAccuracy)}
             explain={`${TERMS.akurasi.hint} ${BETTER.up[0].toUpperCase()}${BETTER.up.slice(1)}.`}
           />
           <KpiStat
             label="Rusak/retur" value={formatPct(kpi.damageReturnRate)} change={dmgChange} testId="kpi-retur"
-            context={damageContext(kpi.damageReturnRate)} info={<TermInfo term="retur" align="end" />}
+            context={damageContext(kpi.damageReturnRate)}
             explain={`${TERMS.retur.hint} ${BETTER.down[0].toUpperCase()}${BETTER.down.slice(1)}.`}
           />
         </div>
@@ -130,14 +132,13 @@ function Dashboard({ d, demo }: { d: TowerData; demo: boolean }) {
         change={ltChange}
         context={kpi.leadTimeTrips ? <>{ltContext ? `${ltContext.text} · ` : ''}{BETTER.down}</> : null}
         explain={`${TERMS.leadTime.hint} Rata-rata dari ${kpi.leadTimeTrips} perjalanan.`}
-        info={<TermInfo term="leadTime" />}
       >
         <div className="mt-4">
           <LeadTimeBars data={d.leadTimeDaily} targetHours={kpi.targetLeadTimeHours} />
         </div>
         <div className="mt-5 border-t border-hairline pt-4">
           <PanelHead
-            as="h3" title="5 rute paling lambat" info={<TermInfo term="rute" />}
+            as="h3" title="5 rute paling lambat"
             hint={TERMS.rute.hint}
             right={<span className="pt-0.5 text-[13px] whitespace-nowrap text-muted">selisih vs target</span>}
           />
@@ -171,8 +172,8 @@ function Dashboard({ d, demo }: { d: TowerData; demo: boolean }) {
           {demo ? (
             <p data-testid="demurrage-session" className="mt-4 border-t border-hairline pt-3 text-[12px] leading-4 text-ink-2 md:mt-auto xl:mt-4">
               {kpi.demurrageSession.trucks > 0
-                ? <>Di sesi demo Anda: <span className="font-medium text-ink tabular-nums">{kpi.demurrageSession.trucks} truk · {formatRupiah(kpi.demurrageSession.rupiah)}</span> (tidak dihitung di angka utama)</>
-                : 'Di sesi demo Anda: belum ada truk yang ditolak.'}
+                ? <><span className="font-medium text-ink tabular-nums">{kpi.demurrageSession.trucks} truk ditolak di demo Anda · {formatRupiah(kpi.demurrageSession.rupiah)}</span> (tidak dihitung di angka utama)</>
+                : <Link href={`/checkin?coba=${DEMO_TRY_WAREHOUSE}`} className="font-medium text-ink underline decoration-hairline-strong underline-offset-2 hover:decoration-ink">Coba jadi sopir di gudang yang penuh →</Link>}
             </p>
           ) : null}
         </KpiCard>

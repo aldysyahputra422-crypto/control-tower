@@ -2,7 +2,6 @@ import { ArrowLeftRight, ClipboardCheck, Route, Thermometer, Truck, type LucideI
 import { BigNumber } from '@/components/ui/BigNumber'
 import { Card } from '@/components/ui/Card'
 import { PanelHead } from '@/components/ui/CardTitle'
-import { TermInfo } from '@/components/ui/TermInfo'
 import { Stamp } from '@/components/ui/Stamp'
 import type { Advice, AdviceKind } from '@/lib/domain/advisor'
 import { formatRupiah, rupiahParts } from '@/lib/format'
@@ -45,7 +44,6 @@ export function AdvisorList({ advice, warehouses, fefo, className = '' }: {
       <PanelHead
         title="Advisor: aksi teratas"
         titleId="advisor-title"
-        info={<TermInfo term="advisor" />}
         hint={TERMS.advisor.hint}
       />
 

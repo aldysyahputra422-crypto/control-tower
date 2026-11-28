@@ -5,7 +5,6 @@ import { ArrowRight, ChevronRight } from 'lucide-react'
 import { BandList, type BandSel } from './BandList'
 import { ListRow } from './BatchListRow'
 import { Stamp } from '@/components/ui/Stamp'
-import { TermInfo } from '@/components/ui/TermInfo'
 import type { FefoStatus } from '@/lib/domain/fefo'
 import { bandList, weekList } from '@/lib/fefo-rack'
 import { addDays } from '@/lib/domain/dates'
@@ -215,7 +214,6 @@ export function FefoInteractive({ names, skus, today, week, style, children }: {
         <div>
           <div className="flex items-center gap-2">
             <h3 id="minggu-title" className="text-[16px] leading-6 font-medium text-ink">Tangani minggu ini</h3>
-            <TermInfo term="minggu" />
           </div>
           <p className="mt-1 text-[13px] leading-5 text-ink-2">{TERMS.minggu.hint}</p>
         </div>

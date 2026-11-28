@@ -292,7 +292,6 @@ export function FefoRack({ fefo, today, className = '' }: { fefo: TowerData['fef
           <div className="flex flex-col gap-1 border-t border-hairline pt-3 text-[12px] leading-4 text-muted sm:flex-row sm:items-center sm:justify-between">
             <span className="inline-flex items-center gap-2">
               <span>{time ? `Suhu terkini ${time} WIB · ` : ''}{TERMS.suhu.hint}</span>
-              <TermInfo term="suhu" />
             </span>
             <span>
               Klik balok untuk detail batch · panah untuk pindah balok · balok di tengah kelompok harinya

@@ -2,7 +2,6 @@ import Link from 'next/link'
 import { ArrowUpRight } from 'lucide-react'
 import { Card } from '@/components/ui/Card'
 import { PanelHead } from '@/components/ui/CardTitle'
-import { TermInfo } from '@/components/ui/TermInfo'
 import { TERMS } from '@/lib/tower-view'
 import type { TowerData } from '@/lib/queries/tower'
 
@@ -17,7 +16,6 @@ export function TrucksToday({ rows, selected }: { rows: Row[]; selected: string 
       <PanelHead
         title="Truk hari ini"
         titleId="truk-title"
-        info={<TermInfo term="truk" align="end" />}
         hint={TERMS.truk.hint}
         right={<span className="pt-0.5 text-[13px] whitespace-nowrap text-muted tabular-nums">{used}/{cap} slot terisi</span>}
       />

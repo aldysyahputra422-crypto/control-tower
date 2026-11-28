@@ -1,11 +1,8 @@
 import { expect, test } from '@playwright/test'
 import { TOUR_SEEN_KEY, skipTour } from './helpers'
 
-/** Semua tombol "?" yang wajib ada (§10.5): tiap judul panel dan tiap KPI. */
-const INFO = [
-  'Value at Risk', 'Nilai waspada', 'Akurasi stok', 'Rusak/retur', 'Lead time', '5 rute paling lambat', 'Truk hari ini',
-  'Demurrage', 'Matriks FEFO', 'Suhu', 'Tangani minggu ini', 'Advisor', 'Log Gate-In',
-]
+/** Tombol "?" yang tersisa di dasbor: hanya istilah yang tak punya padanan awam di judul. */
+const INFO = ['Value at Risk', 'Demurrage', 'Matriks FEFO', 'Log Gate-In']
 
 test.beforeEach(async ({ page }, info) => {
   if (!info.title.startsWith('tur:')) await skipTour(page)
@@ -71,7 +68,7 @@ test('tur: Lewati menutup dan langkah tanpa elemen dilewati', async ({ page }) =
   await expect(pop.locator('.driver-popover-progress-text')).toHaveText('1 dari 5')
 })
 
-test('tiap judul panel dan tiap KPI punya tombol "?" yang bisa diakses', async ({ page }) => {
+test('empat istilah sulit punya tombol "?" yang bisa diakses; sisanya tanpa tombol', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'Log gate-in' })).toBeVisible()
   const all = page.getByRole('button', { name: /^Penjelasan: / })

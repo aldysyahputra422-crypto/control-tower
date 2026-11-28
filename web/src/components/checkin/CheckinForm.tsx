@@ -78,11 +78,21 @@ export function CheckinForm({
   const [codes, setCodes] = useState<DemoCode[] | null>(demo ? null : [])
   const topRef = useRef<HTMLDivElement>(null)
 
+  const cobaDone = useRef(false)
   const loadCodes = useCallback(() => {
     if (!demo) return
     fetch('/api/demo-codes', { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : []))
-      .then((j: DemoCode[]) => setCodes(Array.isArray(j) ? j : []))
+      .then((j: DemoCode[]) => {
+        const list = Array.isArray(j) ? j : []
+        setCodes(list)
+        // ?coba=<kode gudang>: isi satu kali dari kode demo yang masih tersedia; bila tak ada, form dibiarkan kosong
+        if (cobaDone.current) return
+        cobaDone.current = true
+        const coba = new URLSearchParams(window.location.search).get('coba')
+        const match = coba ? list.find((c) => c.warehouseCode === coba) : undefined
+        if (match) setV((p) => ({ ...p, warehouseCode: match.warehouseCode, date: match.date, sjCode: match.sjCode }))
+      })
       .catch(() => setCodes([]))
   }, [demo])
   useEffect(() => { loadCodes() }, [loadCodes])
