@@ -16,6 +16,8 @@ export type Advice = {
   warehouseCode: string
   /** Hanya mutasi: batch yang disarankan (untuk stempel "hari lagi"). */
   batch?: { id: string; daysLeft: number; status: FefoStatus }
+  /** Hanya suhu: ruang yang menyimpang. */
+  zone?: 'chilled' | 'frozen'
 }
 
 /** Semua angka sudah diagregasi oleh lapisan kueri (Task 11); tanpa tipe DB. */
@@ -77,8 +79,10 @@ function mutasi(input: AdvisorInput, name: (code: string) => string): Advice[] {
     const sisaHari = dayNum(b.expiry) - dayNum(input.today)
     const demandX = demand.get(key(b.warehouseCode, b.skuCode)) ?? 0
     // FEFO: stok yang harus habis lebih dulu di X (batch lebih awal kedaluwarsa + batch ini).
+    // Batch yang sudah kedaluwarsa (expiry ≤ hari ini) tidak bisa dijual lagi, jadi tidak ikut antre.
     const cumAhead = input.batches
       .filter((o) => o.warehouseCode === b.warehouseCode && o.skuCode === b.skuCode && !o.damaged
+        && o.expiry > input.today
         && (o.expiry < b.expiry || (o.expiry === b.expiry && o.id <= b.id)))
       .reduce((a, o) => a + o.qtyCartons, 0) - (plannedOut.get(key(b.warehouseCode, b.skuCode)) ?? 0)
     const surplus = Math.floor(Math.min(b.qtyCartons, cumAhead - demandX * sisaHari))
@@ -143,6 +147,7 @@ function suhu(input: AdvisorInput, name: (code: string) => string): Advice[] {
     .map((z) => ({
       kind: 'suhu' as const,
       warehouseCode: z.warehouseCode,
+      zone: z.zone,
       title: `Cek cold room ${z.zone} di Gudang ${name(z.warehouseCode)}`,
       reason: 'Suhu di luar rentang lebih dari 30 menit dalam 24 jam terakhir.',
       impactRp: Math.round(z.batchValueRp),
@@ -158,11 +163,14 @@ function kuota(input: AdvisorInput, name: (code: string) => string): Advice[] {
     if (used / (rows.length * MAX_TRUCKS_PER_DAY) < QUOTA_BUSY_THRESHOLD) continue
     const full = rows.filter((r) => r.used >= MAX_TRUCKS_PER_DAY).length
     const loosest = rows.reduce((a, r) => (r.date < a.date && r.used <= a.used) || r.used < a.used ? r : a)
+    const allFull = loosest.used >= MAX_TRUCKS_PER_DAY
     out.push({
       kind: 'kuota',
       warehouseCode: w.code,
-      title: `Geser jadwal kirim pabrik ke Gudang ${name(w.code)} ke ${formatTanggal(loosest.date)}`,
-      reason: `${full} dari ${rows.length} hari ke depan sudah penuh ${MAX_TRUCKS_PER_DAY}/${MAX_TRUCKS_PER_DAY}.`,
+      title: allFull
+        ? `Semua ${rows.length} hari ke depan penuh — kurangi kiriman atau buka slot tambahan`
+        : `Geser kiriman pabrik untuk Gudang ${name(w.code)} ke ${formatTanggal(loosest.date)}`,
+      reason: `${allFull ? `Gudang ${name(w.code)}: ` : ''}${full} dari ${rows.length} hari ke depan sudah penuh ${MAX_TRUCKS_PER_DAY}/${MAX_TRUCKS_PER_DAY}.`,
       impactRp: full * DEMURRAGE_COST_PER_NIGHT,
     })
   }

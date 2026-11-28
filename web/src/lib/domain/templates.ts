@@ -1,3 +1,5 @@
+import { MAX_TRUCKS_PER_DAY } from './constants'
+
 export function waAccepted(v: {
   nama: string; plat: string; gudang: string; tanggal: string; jam: string; kode: string
 }): string {
@@ -14,11 +16,14 @@ export function waAccepted(v: {
 export function waRejected(v: {
   nama: string; gudang: string; tanggal: string; alternatif: string[]; link: string
 }): string {
+  const kuota = `${MAX_TRUCKS_PER_DAY}/${MAX_TRUCKS_PER_DAY}`
+  const slot = v.alternatif.length === 0
+    ? ['Belum ada slot kosong dalam 3 hari ke depan. Hubungi admin logistik.']
+    : ['Slot yang masih kosong:', ...v.alternatif.map((a, i) => `${i + 1}. ${a}`)]
   return [
-    `Halo Pak ${v.nama}, mohon maaf, kuota truk di ${v.gudang} tanggal ${v.tanggal} sudah PENUH (2/2).`,
+    `Halo Pak ${v.nama}, mohon maaf, kuota truk di ${v.gudang} tanggal ${v.tanggal} sudah PENUH (${kuota}).`,
     'Truk tidak boleh menginap atau menunggu di area gudang.',
-    'Slot yang masih kosong:',
-    ...v.alternatif.map((a, i) => `${i + 1}. ${a}`),
+    ...slot,
     `Silakan daftar ulang di ${v.link}. Terima kasih, Pak.`,
   ].join('\n')
 }

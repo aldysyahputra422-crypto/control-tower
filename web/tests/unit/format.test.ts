@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatDelay, formatHours, formatPct, formatPoints, formatRupiah, rupiahParts, formatDateShort } from '@/lib/format'
+import { formatDecimal, formatDecimal1, formatDelay, formatHours, formatPct, formatPoints, formatRupiah, rupiahParts, formatDateShort } from '@/lib/format'
 
 describe('formatRupiah', () => {
   it('juta dengan satu desimal koma', () => {
@@ -51,7 +51,13 @@ describe('format lain', () => {
   })
   it('jam satu desimal koma', () => {
     expect(formatHours(3.14)).toBe('3,1 jam')
-    expect(formatHours(2)).toBe('2 jam')
+    expect(formatHours(2)).toBe('2,0 jam')
+  })
+  it('formatDecimal1 selalu 1 desimal (tabel/grafik); formatDecimal tanpa ,0', () => {
+    expect(formatDecimal1(2)).toBe('2,0')
+    expect(formatDecimal1(3.14)).toBe('3,1')
+    expect(formatDecimal1(5.96)).toBe('6,0')
+    expect(formatDecimal(2)).toBe('2')
   })
   it('tanggal pendek', () => {
     expect(formatDateShort('2026-11-27')).toBe('27 Nov')

@@ -1,3 +1,4 @@
+import type { Advice } from '@/lib/domain/advisor'
 import { describe, expect, it } from 'vitest'
 import {
   FEFO_META, ADVICE_KIND, BOOKING_STATUS, WA_STATUS, batchAriaLabel, batchTag, batchWord, daysLeftStamp, formatCelsius,
@@ -179,9 +180,13 @@ describe('label Rp saran (round 3)', () => {
     const { ADVICE_KIND, adviceImpact, adviceZone } = await import('@/lib/tower-view')
     expect(ADVICE_KIND.akurasi.impact).toBe('Nilai selisih hitung')
     expect(ADVICE_KIND.kuota.impact).toBe('Potensi hemat demurrage')
-    const s = { kind: 'suhu' as const, title: 'Cek cold room frozen di Gudang Mojokerto' }
+    const s = { kind: 'suhu' as const, title: 'Cek cold room di Gudang Mojokerto', zone: 'frozen' as const }
     expect(adviceZone(s)).toBe('frozen')
+    // zona dari field Advisor, bukan dari judul
+    const byTitleOnly: Pick<Advice, 'kind' | 'title'> = { kind: 'suhu', title: 'Cek cold room chilled' }
+    expect(adviceZone(byTitleOnly)).toBeNull()
+    expect(adviceZone({ kind: 'mutasi', zone: 'frozen' })).toBeNull()
     expect(adviceImpact(s)).toBe('Nilai seluruh stok di ruang beku ini (semua status)')
-    expect(adviceImpact({ kind: 'mutasi', title: 'x' })).toBe('Potensi hemat')
+    expect(adviceImpact({ kind: 'mutasi' })).toBe('Potensi hemat')
   })
 })

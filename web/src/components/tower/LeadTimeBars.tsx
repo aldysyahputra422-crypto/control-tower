@@ -1,4 +1,4 @@
-import { formatDateShort, formatDecimal, formatHours } from '@/lib/format'
+import { formatDateShort, formatDecimal1, formatHours } from '@/lib/format'
 
 type Point = { date: string; avgHours: number | null; trips: number }
 
@@ -60,7 +60,7 @@ export function LeadTimeBars({ data, targetHours }: { data: Point[]; targetHours
             <g key={t}>
               <line x1={PAD.left} x2={W - PAD.right} y1={y(t)} y2={y(t)} stroke="#000" strokeOpacity={t === 0 ? 0.1 : 0.05} />
               <text x={PAD.left - 6} y={y(t) + 5} textAnchor="end" fontSize={FS} fill={MUTED} className="tabular-nums">
-                {formatDecimal(t)}
+                {formatDecimal1(t)}
               </text>
             </g>
           ))}
@@ -84,7 +84,7 @@ export function LeadTimeBars({ data, targetHours }: { data: Point[]; targetHours
               <line x1={PAD.left} x2={W - PAD.right} y1={y(targetHours)} y2={y(targetHours)}
                 stroke={INK} strokeOpacity={0.7} strokeWidth={1} strokeDasharray="3 4" />
               <text x={PAD.left + 4} y={y(targetHours) - 5} fontSize={FS} fill={INK} stroke="#fff" strokeWidth={3} paintOrder="stroke">
-                target {formatDecimal(targetHours)} jam
+                target {formatDecimal1(targetHours)} jam
               </text>
             </g>
           ) : null}
@@ -92,7 +92,7 @@ export function LeadTimeBars({ data, targetHours }: { data: Point[]; targetHours
           {/* gelembung nilai di atas batang sorotan */}
           {hi >= 0 ? (() => {
             const cx = PAD.left + slot * hi + slot / 2
-            const label = `${formatDecimal(data[hi].avgHours!)} jam`
+            const label = `${formatDecimal1(data[hi].avgHours!)} jam`
             const top = Math.min(y(data[hi].avgHours!), y(0) - 2)
             const anchor = cx > W - PAD.right - 40 ? 'end' : 'middle'
             return (
@@ -124,7 +124,7 @@ export function LeadTimeBars({ data, targetHours }: { data: Point[]; targetHours
         <li className="flex items-center gap-1.5"><span className="h-2.5 w-2 bg-ink" />hari terakhir</li>
         <li className="flex items-center gap-1.5">
           <svg viewBox="0 0 16 4" className="h-1 w-4"><line x1="0" x2="16" y1="2" y2="2" stroke={INK} strokeOpacity={0.7} strokeDasharray="3 3" /></svg>
-          target {formatDecimal(targetHours)} jam
+          target {formatDecimal1(targetHours)} jam
         </li>
       </ul>
       <div role="img" aria-label={summary}>
@@ -140,7 +140,7 @@ export function LeadTimeBars({ data, targetHours }: { data: Point[]; targetHours
           {data.map((p) => (
             <tr key={p.date}>
               <td>{formatDateShort(p.date)}</td>
-              <td>{p.avgHours === null ? 'tidak ada kedatangan' : formatDecimal(p.avgHours)}</td>
+              <td>{p.avgHours === null ? 'tidak ada kedatangan' : formatDecimal1(p.avgHours)}</td>
               <td>{p.trips}</td>
             </tr>
           ))}

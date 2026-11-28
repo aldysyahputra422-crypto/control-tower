@@ -117,15 +117,13 @@ export const ADVICE_KIND: Record<AdviceKind, { label: string; impact: string; no
   akurasi: { label: 'Akurasi stok', impact: 'Nilai selisih hitung' },
 }
 
-/** Zona saran suhu, dibaca dari judulnya ("Cek cold room frozen …"); domain Advisor tidak diubah. */
-export function adviceZone(a: { kind: AdviceKind; title: string }): ZoneName | null {
-  if (a.kind !== 'suhu') return null
-  const m = a.title.match(/\b(chilled|frozen)\b/)
-  return m ? (m[1] as ZoneName) : null
+/** Zona saran suhu (field `zone` dari Advisor). */
+export function adviceZone(a: { kind: AdviceKind; zone?: ZoneName }): ZoneName | null {
+  return a.kind === 'suhu' ? a.zone ?? null : null
 }
 
 /** Label Rp saran; untuk suhu menyebut ruangnya ("ruang beku" / "ruang chilled"). */
-export function adviceImpact(a: { kind: AdviceKind; title: string }): string {
+export function adviceImpact(a: { kind: AdviceKind; zone?: ZoneName }): string {
   if (a.kind !== 'suhu') return ADVICE_KIND[a.kind].impact
   const z = adviceZone(a)
   return z === 'frozen' ? 'Nilai seluruh stok di ruang beku ini (semua status)'

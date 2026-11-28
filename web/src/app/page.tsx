@@ -21,7 +21,7 @@ import { PanelBoundary } from '@/components/tower/PanelBoundary'
 import { changeBadge } from '@/lib/change'
 import { DEMURRAGE_COST_PER_NIGHT } from '@/lib/domain/constants'
 import { todayWIB } from '@/lib/domain/dates'
-import { formatDateShort, formatDecimal, formatPct, formatRupiah, rupiahParts } from '@/lib/format'
+import { formatDateShort, formatDecimal1, formatPct, formatRupiah, rupiahParts } from '@/lib/format'
 import { BETTER, TERMS, accuracyContext, damageContext, leadTimeContext, shareOfStock } from '@/lib/tower-view'
 import { parseTowerFilters } from '@/lib/queries/filters'
 import { getTowerData, type TowerData } from '@/lib/queries/tower'
@@ -115,7 +115,7 @@ function Dashboard({ d, demo }: { d: TowerData; demo: boolean }) {
         plain={TERMS.leadTime.plain}
         headerRight={<span className="pt-0.5 text-[13px] whitespace-nowrap text-muted tabular-nums">{periodLabel}</span>}
         value={kpi.leadTimeTrips
-          ? <BigNumber testId="kpi-leadtime" value={formatDecimal(kpi.avgLeadTimeHours)} unit={`jam rata-rata · target ${formatDecimal(kpi.targetLeadTimeHours)} jam`} />
+          ? <BigNumber testId="kpi-leadtime" value={formatDecimal1(kpi.avgLeadTimeHours)} unit={`jam rata-rata · target ${formatDecimal1(kpi.targetLeadTimeHours)} jam`} />
           : <BigNumber testId="kpi-leadtime" value="—" />}
         change={ltChange}
         context={kpi.leadTimeTrips ? <>{ltContext ? `${ltContext.text} · ` : ''}{BETTER.down}</> : null}

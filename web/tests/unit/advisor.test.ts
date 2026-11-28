@@ -93,6 +93,24 @@ describe('advisor: mutasi', () => {
     })
   })
 
+  test('batch SKU sama yang sudah kedaluwarsa di depan tidak ikut antre FEFO (cumAhead)', () => {
+    // X-0 sudah lewat (expiry kemarin, 500 karton) tidak bisa dijual: tanpa pengecualian, cumAhead(B-0412)
+    // jadi 800 dan m = 160 hari. Hasil harus sama dengan tanpa X-0: 130 karton, habis dalam 60 hari.
+    const base = fixtureMutasi()
+    const a = buildAdvice(fixtureMutasi({
+      batches: [
+        { ...base.batches[0], id: 'X-0', qtyCartons: 500, expiry: addDays(TODAY, -1) },
+        base.batches[0],
+      ],
+    }))
+    expect(a).toHaveLength(1)
+    expect(a[0]).toMatchObject({
+      title: 'Pindahkan 130 karton Yoghurt Stroberi 200 ml (batch B-0412) dari Kejayan ke Surabaya (± 62 km)',
+      reason: 'Sisa umur 18 hari; di Kejayan baru habis dalam 60 hari.',
+      impactRp: 130 * 150_000 - 130 * 62 * 120,
+    })
+  })
+
   test('tidak ada saran mutasi bila dampak ≤ 0', () => {
     const a = buildAdvice(fixtureMutasi({ distanceKm: () => 5_000 }))
     expect(a.some((x) => x.kind === 'mutasi')).toBe(false)
@@ -261,6 +279,7 @@ describe('advisor: suhu', () => {
       title: 'Cek cold room chilled di Gudang Mojokerto',
       reason: 'Suhu di luar rentang lebih dari 30 menit dalam 24 jam terakhir.',
       impactRp: 42_500_000,
+      zone: 'chilled',
     }])
   })
 })
@@ -276,10 +295,24 @@ describe('advisor: kuota', () => {
     expect(a).toHaveLength(1)
     expect(a[0]).toMatchObject({
       kind: 'kuota', warehouseCode: 'SBY',
-      title: `Geser jadwal kirim pabrik ke Gudang Surabaya ke ${formatTanggal(addDays(TODAY, 6))}`,
+      title: `Geser kiriman pabrik untuk Gudang Surabaya ke ${formatTanggal(addDays(TODAY, 6))}`,
       reason: '5 dari 7 hari ke depan sudah penuh 2/2.',
       impactRp: 5 * 750_000,
     })
+  })
+
+  test('semua 7 hari penuh: tanpa tanggal, sarankan kurangi kiriman / buka slot', () => {
+    const a = buildAdvice(empty({
+      occupancyNext7: Array.from({ length: 7 }, (_, i) => ({ warehouseCode: 'SBY', date: addDays(TODAY, i + 1), used: 2 })),
+    }))
+    expect(a).toHaveLength(1)
+    expect(a[0]).toMatchObject({
+      kind: 'kuota', warehouseCode: 'SBY',
+      title: 'Semua 7 hari ke depan penuh — kurangi kiriman atau buka slot tambahan',
+      reason: 'Gudang Surabaya: 7 dari 7 hari ke depan sudah penuh 2/2.',
+      impactRp: 7 * 750_000,
+    })
+    expect(a[0].title).not.toMatch(/\d{4}|Des|Nov/)
   })
 
   test('okupansi < 80% tidak memunculkan saran', () => {

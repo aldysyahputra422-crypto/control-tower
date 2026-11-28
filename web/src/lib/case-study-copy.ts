@@ -8,7 +8,7 @@
  */
 import type { CaseStudyNumbers } from './case-study'
 import { DEMURRAGE_COST_PER_NIGHT } from './domain/constants'
-import { formatDecimal, formatDelay, formatPct, formatRupiah } from './format'
+import { formatDecimal1, formatDelay, formatPct, formatRupiah } from './format'
 
 /** Repo publik. null → teks "menyusul", bukan tautan mati. */
 export const REPO_URL: string | null = 'https://github.com/aldysyahputra422-crypto/control-tower'
@@ -113,7 +113,7 @@ export const IMPACT = {
     value: (n: CaseStudyNumbers) => `${n.slowRoutes.length} dari ${n.routesTotal}`,
     unit: 'rute',
     line: (r: CaseStudyNumbers['slowRoutes'][number]) =>
-      `${r.label.replace('Pabrik ', '')}: ${formatDecimal(r.avgHours)} jam vs target ${formatDecimal(r.targetHours)} jam (${formatDelay(r.delayPct)})`,
+      `${r.label.replace('Pabrik ', '')}: ${formatDecimal1(r.avgHours)} jam vs target ${formatDecimal1(r.targetHours)} jam (${formatDelay(r.delayPct)})`,
     note: 'Sengaja dibuat lambat di simulasi: koridor terpanjang (85 km) dan tol Porong–Waru yang padat.',
   },
   adviceHeading: 'Aksi teratas dari Advisor saat ini',

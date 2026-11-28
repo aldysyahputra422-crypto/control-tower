@@ -153,6 +153,15 @@ describe('templates', () => {
         'Silakan daftar ulang di https://x.test/checkin. Terima kasih, Pak.',
       ].join('\n'))
   })
+  test('ditolak tanpa alternatif: tidak ada daftar kosong, arahkan ke admin', () => {
+    expect(waRejected({ nama: 'Budi', gudang: 'Kejayan', tanggal: 'Jumat, 27 Nov 2026', alternatif: [], link: 'https://x.test/checkin' })).toBe(
+      [
+        'Halo Pak Budi, mohon maaf, kuota truk di Kejayan tanggal Jumat, 27 Nov 2026 sudah PENUH (2/2).',
+        'Truk tidak boleh menginap atau menunggu di area gudang.',
+        'Belum ada slot kosong dalam 3 hari ke depan. Hubungi admin logistik.',
+        'Silakan daftar ulang di https://x.test/checkin. Terima kasih, Pak.',
+      ].join('\n'))
+  })
 })
 
 describe('findAlternatives', () => {

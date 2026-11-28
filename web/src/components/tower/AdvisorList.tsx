@@ -7,7 +7,7 @@ import { Stamp } from '@/components/ui/Stamp'
 import type { Advice, AdviceKind } from '@/lib/domain/advisor'
 import { formatRupiah, rupiahParts } from '@/lib/format'
 import type { TowerData } from '@/lib/queries/tower'
-import { ADVICE_KIND, TERMS, adviceImpact, adviceZone, tempStatusWord } from '@/lib/tower-view'
+import { ADVICE_KIND, TEMP_WORD, TERMS, adviceImpact, adviceZone, tempStatusWord } from '@/lib/tower-view'
 
 const ICON: Record<AdviceKind, LucideIcon> = {
   mutasi: ArrowLeftRight, rute: Route, suhu: Thermometer, kuota: Truck, akurasi: ClipboardCheck,
@@ -26,15 +26,17 @@ function Kind({ a, where, status }: { a: Advice; where: string; status?: string 
 }
 
 /** Advisor berbasis aturan: satu saran utama (Rp lebih dulu, stempel bila menyangkut satu batch) + daftar ringkas. */
-export function AdvisorList({ advice, warehouses, fefo = [], className = '' }: {
-  advice: TowerData['advice']; warehouses: TowerData['warehouses']; fefo?: TowerData['fefo']; className?: string
+export function AdvisorList({ advice, warehouses, fefo, className = '' }: {
+  advice: TowerData['advice']; warehouses: TowerData['warehouses']; fefo: TowerData['fefo']; className?: string
 }) {
   const name = new Map(warehouses.map((w) => [w.code, w.name]))
   // saran suhu: tulis keadaan zona sekarang ("Sempat menyimpang · kini normal" / "Menyimpang · masih di luar target")
   const zoneWord = (a: Advice) => {
     const z = adviceZone(a)
     const zone = z ? fefo.find((w) => w.code === a.warehouseCode)?.zones.find((x) => x.zone === z) : undefined
-    return zone ? tempStatusWord(zone) : null
+    if (!zone) return null
+    const w = tempStatusWord(zone)
+    return w === TEMP_WORD.normal ? null : w
   }
   const where = (a: Advice) => name.get(a.warehouseCode) ?? a.warehouseCode
   const [lead, ...rest] = advice

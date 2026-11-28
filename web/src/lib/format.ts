@@ -56,13 +56,17 @@ export function formatPoints(delta: number): string {
   return `${sign}${body} poin`
 }
 
-/** Angka 1 desimal koma tanpa ",0" (jam, sumbu grafik) — bukan untuk Rp atau %. */
-/** 3,14 → '3,1 jam'. */
-export function formatHours(h: number): string {
-  return `${dec1(h)} jam`
+/** Angka tetap 1 desimal koma (jam di tabel, grafik, KPI): 2 → '2,0', 3,14 → '3,1'. Bukan untuk Rp atau %. */
+export function formatDecimal1(x: number): string {
+  return fixed(Math.round(x * 10) / 10, 1)
 }
 
-/** Angka 1 desimal koma tanpa satuan. */
+/** Jam tetap 1 desimal: 3,14 → '3,1 jam', 2 → '2,0 jam'. */
+export function formatHours(h: number): string {
+  return `${formatDecimal1(h)} jam`
+}
+
+/** Angka 1 desimal koma tanpa ",0" di belakang (teks bebas); tabel/grafik memakai formatDecimal1. */
 export function formatDecimal(x: number): string {
   return dec1(x)
 }

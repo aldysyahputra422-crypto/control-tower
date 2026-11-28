@@ -1,5 +1,5 @@
 import { LATE_ROUTE_THRESHOLD } from '@/lib/domain/constants'
-import { formatDecimal, formatDelay, formatPct } from '@/lib/format'
+import { formatDecimal1, formatDelay, formatPct } from '@/lib/format'
 
 type Route = { routeId: string; label: string; avgHours: number; targetHours: number; delayPct: number; trips: number }
 
@@ -25,7 +25,9 @@ export function SlowRoutesChart({ routes }: { routes: Route[] }) {
 
   return (
     <figure className="m-0">
-      <ol role="img" aria-label={summary} className="flex flex-col gap-3.5">
+      {/* role=img di pembungkus (bukan di <ol>, yang akan kehilangan semantik daftar); angka lengkap di tabel sr-only */}
+      <div role="img" aria-label={summary}>
+      <ol aria-hidden className="flex flex-col gap-3.5">
         {routes.map((r, i) => {
           const worst = i === 0 && r.delayPct > LATE_ROUTE_THRESHOLD
           const frac = Math.max(0, r.delayPct) / scale
@@ -48,6 +50,7 @@ export function SlowRoutesChart({ routes }: { routes: Route[] }) {
           )
         })}
       </ol>
+      </div>
       {/* sr-only di pembungkus, bukan di <table>: tabel mengabaikan lebar 1px dan melebarkan halaman di HP */}
       <div className="sr-only">
       <table>
@@ -56,7 +59,7 @@ export function SlowRoutesChart({ routes }: { routes: Route[] }) {
         <tbody>
           {routes.map((r) => (
             <tr key={r.routeId}>
-              <td>{r.label}</td><td>{formatDecimal(r.avgHours)}</td><td>{formatDecimal(r.targetHours)}</td>
+              <td>{r.label}</td><td>{formatDecimal1(r.avgHours)}</td><td>{formatDecimal1(r.targetHours)}</td>
               <td>{formatPct(r.delayPct, { signed: true })}</td><td>{r.trips}</td>
             </tr>
           ))}
