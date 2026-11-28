@@ -177,6 +177,8 @@ test('advisor menampilkan saran mutasi KJY → SBY', async ({ page }) => {
   // batch Sidoarjo (sisa 3 hari) mendapatkannya lebih dulu, tanpa alokasi ganda.
   await page.goto('/')
   const all = page.getByRole('region', { name: 'Saran tindakan' }).getByRole('listitem')
+  // count() tidak menunggu: tunggu daftar tersaji (streaming Suspense) dulu lewat assertion yang mencoba ulang.
+  await expect(all.first()).toBeVisible()
   expect(await all.count()).toBeGreaterThan(0)
   expect(await all.count()).toBeLessThanOrEqual(5)
   const toSby = all.filter({ hasText: /Yoghurt Stroberi 200 ml .* ke Surabaya/ })
