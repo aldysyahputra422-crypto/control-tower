@@ -11,3 +11,4 @@ __pycache__/
 .venv
 .DS_Store
 .netlify/
+research/x_posts_raw.csv
