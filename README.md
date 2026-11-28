@@ -144,10 +144,9 @@ diterapkan Netlify saat deploy dari `web/netlify/database/migrations/` (salinan 
 nama `<timestamp>_<slug>.sql`; `npm run db:generate` menyalinnya otomatis lewat
 `scripts/sync-netlify-migrations.mjs`, jangan pernah mengubah file yang sudah diterapkan). Lokal tetap
 `DATABASE_URL` + `npm run db:migrate`. Database hosted mulai kosong: permintaan pertama (bila
-`DEMO_MODE=true` dan tabel `warehouses` kosong) menjalankan `dailyReset(todayWIB())` sekali, dengan kunci
-advisory agar aman paralel (`src/lib/demo/ensure-seeded.ts`). Cara yang sama menjadi cadangan bila reset
-terjadwal terlewat: bila tanggal seed (tanggal terakhir `demand_daily`) bukan hari ini (WIB), seed dimuat ulang
-sekali.
+`DEMO_MODE=true`) menjalankan `dailyReset(todayWIB())` sekali, dengan kunci advisory agar aman paralel
+(`src/lib/demo/ensure-seeded.ts`), dalam dua kasus: tabel `warehouses` kosong, atau tanggal seed (tanggal
+terakhir `demand_daily`) bukan hari ini (WIB), yaitu cadangan bila reset terjadwal terlewat.
 
 ## Asal data dan atribusi
 
