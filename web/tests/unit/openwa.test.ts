@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { sendWa } from '@/lib/wa/openwa'
 
-const KEYS = ['OPENWA_URL', 'OPENWA_API_KEY', 'OPENWA_SESSION_ID'] as const
+const KEYS = ['OPENWA_URL', 'OPENWA_API_KEY', 'OPENWA_SESSION_ID', 'DEMO_MODE', 'WA_LIVE_ALLOWED'] as const
 const saved: Record<string, string | undefined> = {}
 
 beforeEach(() => {
@@ -30,6 +30,25 @@ describe('sendWa', () => {
     const f = vi.fn()
     expect(await sendWa('62812', 'x', f as unknown as typeof fetch)).toEqual({ status: 'pratinjau' })
     expect(f).not.toHaveBeenCalled()
+  })
+
+  test('DEMO_MODE=true tanpa WA_LIVE_ALLOWED → pratinjau walau env OpenWA lengkap', async () => {
+    setEnv()
+    process.env.DEMO_MODE = 'true'
+    const f = vi.fn()
+    expect(await sendWa('6281234566789', 'x', f as unknown as typeof fetch)).toEqual({ status: 'pratinjau' })
+    process.env.WA_LIVE_ALLOWED = 'true' // hanya '1' yang diterima
+    expect(await sendWa('6281234566789', 'x', f as unknown as typeof fetch)).toEqual({ status: 'pratinjau' })
+    expect(f).not.toHaveBeenCalled()
+  })
+
+  test('DEMO_MODE=true + WA_LIVE_ALLOWED=1 → kirim sungguhan', async () => {
+    setEnv()
+    process.env.DEMO_MODE = 'true'
+    process.env.WA_LIVE_ALLOWED = '1'
+    const f = vi.fn(async () => new Response('{}', { status: 201 }))
+    expect(await sendWa('6281234566789', 'x', f as unknown as typeof fetch)).toEqual({ status: 'terkirim' })
+    expect(f).toHaveBeenCalledTimes(1)
   })
 
   test('request sesuai kontrak OpenWA', async () => {

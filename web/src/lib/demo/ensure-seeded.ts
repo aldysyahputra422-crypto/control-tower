@@ -1,5 +1,5 @@
-// Seed awal untuk database yang masih kosong (Netlify Database baru di-provision kosong).
-// Import relatif agar aman dibundel.
+// Seed awal untuk database yang masih kosong (Netlify Database baru di-provision kosong), dan cadangan bila
+// reset harian terjadwal terlewat (data masih bertanggal kemarin). Import relatif agar aman dibundel.
 import type { PoolClient } from 'pg'
 import { pool } from '../db/client'
 import { todayWIB } from '../domain/dates'
@@ -8,27 +8,39 @@ import { dailyReset } from './reset'
 // Kunci advisory (sesi) khusus seeding awal; angka bebas, unik di aplikasi ini.
 const SEED_LOCK = 0x5eed_c7
 
-async function isEmpty(client: PoolClient): Promise<boolean> {
-  const r = await client.query('select not exists (select 1 from warehouses) as empty')
-  return r.rows[0].empty === true
+/**
+ * "Hari ini" versi seed yang sedang dimuat: tanggal terakhir `demand_daily` (seed menulis permintaan harian
+ * sampai tanggal anchor = hari seed; aplikasi tidak pernah menulis tabel ini). null bila kosong.
+ * Uji unit menjaga asumsi ini (maks. tanggal demand_daily.csv == meta.anchor_date).
+ */
+export async function seededDay(client: Pick<PoolClient, 'query'>): Promise<string | null> {
+  const r = await client.query(
+    `select case when exists (select 1 from warehouses) then (select max(date) from demand_daily)::text end as day`,
+  )
+  return r.rows[0].day ?? null
+}
+
+async function needsSeed(client: PoolClient, today: string): Promise<boolean> {
+  return (await seededDay(client)) !== today
 }
 
 /**
- * Bila tabel `warehouses` kosong, jalankan dailyReset(today) satu kali. Aman terhadap
- * permintaan paralel/antar-instance: kunci advisory + cek ulang di dalam kunci.
+ * Bila database kosong ATAU seed bertanggal selain `today` (reset terjadwal terlewat), jalankan
+ * dailyReset(today) satu kali. Aman terhadap permintaan paralel/antar-instance: kunci advisory + cek ulang
+ * di dalam kunci.
  * @returns true bila seeding dijalankan oleh pemanggil ini.
  */
-export async function seedIfEmpty(
+export async function seedIfNeeded(
   today: string = todayWIB(),
   opts: { seedDir?: string } = {},
 ): Promise<boolean> {
   const client = await pool.connect()
   let destroy = false
   try {
-    if (!(await isEmpty(client))) return false
+    if (!(await needsSeed(client, today))) return false
     await client.query('select pg_advisory_lock($1)', [SEED_LOCK])
     try {
-      if (!(await isEmpty(client))) return false
+      if (!(await needsSeed(client, today))) return false
       await dailyReset(today, opts)
       return true
     } finally {
@@ -45,19 +57,27 @@ export async function seedIfEmpty(
   }
 }
 
-let done: Promise<void> | null = null
+let done: { day: string; p: Promise<void> } | null = null
 
 /**
- * Dipanggil di awal halaman/route yang membaca DB. Hanya aktif bila DEMO_MODE=true
- * (deploy demo); hasil di-cache per instance, gagal -> dicoba lagi pada permintaan berikutnya.
+ * Dipanggil di awal halaman/route yang membaca DB. Hanya aktif bila DEMO_MODE=true (deploy demo).
+ * Hasil di-cache per instance per tanggal WIB: begitu tanggal berganti, cek sekali lagi (dan muat ulang seed
+ * bila reset terjadwal belum jalan). Gagal → dicoba lagi pada permintaan berikutnya.
  */
 export function ensureSeeded(): Promise<void> {
   if (process.env.DEMO_MODE !== 'true') return Promise.resolve()
-  done ??= seedIfEmpty().then(
-    (seeded) => { if (seeded) console.log('ensureSeeded: database kosong, seed awal dimuat') },
-    (e) => { done = null; throw e },
-  )
-  return done
+  const today = todayWIB()
+  if (done?.day !== today) {
+    const entry: { day: string; p: Promise<void> } = {
+      day: today,
+      p: seedIfNeeded(today).then(
+        (seeded) => { if (seeded) console.log(`ensureSeeded: seed dimuat untuk ${today} (kosong atau basi)`) },
+        (e) => { if (done === entry) done = null; throw e },
+      ),
+    }
+    done = entry
+  }
+  return done.p
 }
 
 /** Hanya untuk test: lupakan cache per instance. */

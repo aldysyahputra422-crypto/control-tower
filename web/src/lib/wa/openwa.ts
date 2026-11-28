@@ -7,8 +7,11 @@ const TIMEOUT_MS = 8000
 /**
  * Kirim teks WhatsApp via OpenWA. Tidak pernah melempar error.
  * Env dibaca saat dipanggil. Tanpa OPENWA_URL/OPENWA_API_KEY/OPENWA_SESSION_ID → 'pratinjau'.
+ * Pengaman keras: di demo publik (DEMO_MODE=true) selalu 'pratinjau', kecuali WA_LIVE_ALLOWED=1 eksplisit,
+ * supaya env OpenWA yang terisi tidak sengaja membuat pengunjung mengirim WA sungguhan.
  */
 export async function sendWa(phone62: string, text: string, fetchImpl: typeof fetch = fetch): Promise<WaResult> {
+  if (process.env.DEMO_MODE === 'true' && process.env.WA_LIVE_ALLOWED !== '1') return { status: 'pratinjau' }
   const base = process.env.OPENWA_URL
   const key = process.env.OPENWA_API_KEY
   const session = process.env.OPENWA_SESSION_ID

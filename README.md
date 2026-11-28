@@ -110,6 +110,7 @@ Untuk venv: `cd pipeline && uv sync && mv .venv .venv.nosync && ln -s .venv.nosy
 | `PHOTO_STORE` | `blobs` (foto di Netlify Blobs) |
 | `PUBLIC_PORTAL_URL` | URL publik situs |
 | `OPENWA_URL`, `OPENWA_API_KEY`, `OPENWA_SESSION_ID` | dikosongkan online (pesan WhatsApp hanya dipratinjau) |
+| `WA_LIVE_ALLOWED` | jangan diset. Dengan `DEMO_MODE=true`, WhatsApp selalu pratinjau kecuali `WA_LIVE_ALLOWED=1` |
 
 Scheduled function `web/netlify/functions/daily-reset.mts` (`0 17 * * *` UTC = 00.00 WIB) memanggil
 `dailyReset(todayWIB())`: memuat ulang seed bergeser ke hari ini dan menghapus semua foto unggahan.
@@ -123,7 +124,9 @@ nama `<timestamp>_<slug>.sql`; `npm run db:generate` menyalinnya otomatis lewat
 `scripts/sync-netlify-migrations.mjs`, jangan pernah mengubah file yang sudah diterapkan). Lokal tetap
 `DATABASE_URL` + `npm run db:migrate`. Database hosted mulai kosong: permintaan pertama (bila
 `DEMO_MODE=true` dan tabel `warehouses` kosong) menjalankan `dailyReset(todayWIB())` sekali, dengan kunci
-advisory agar aman paralel (`src/lib/demo/ensure-seeded.ts`).
+advisory agar aman paralel (`src/lib/demo/ensure-seeded.ts`). Cara yang sama menjadi cadangan bila reset
+terjadwal terlewat: bila tanggal seed (tanggal terakhir `demand_daily`) bukan hari ini (WIB), seed dimuat ulang
+sekali.
 
 ## Asal data dan atribusi
 
