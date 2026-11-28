@@ -78,19 +78,29 @@ export function zoneTarget(zone: ZoneName): string {
   return zone === 'chilled' ? 'target 2–8 °C' : 'target ≤ −18 °C'
 }
 
-export const TEMP_WORD = { normal: 'Normal', menyimpang: 'Menyimpang' } as const
+export const TEMP_WORD = { normal: 'Normal', menyimpang: 'Menyimpang', sempat: 'Sempat menyimpang' } as const
 
 const DEVIATION = 'di luar target lebih dari 30 menit dalam 24 jam terakhir'
 
-/** Keterangan di bawah zona yang Menyimpang; null bila Normal. */
-export function tempNote(z: { zone: ZoneName; currentC: number | null; status: 'normal' | 'menyimpang' }): string | null {
-  if (z.status !== 'menyimpang') return null
-  if (z.currentC === null || !Number.isFinite(z.currentC)) return DEVIATION
-  return `${DEVIATION}; saat ini ${zoneInRange(z.zone, z.currentC) ? 'sudah dalam target' : 'masih di luar target'}`
+type ZoneReading = { zone: ZoneName; currentC: number | null; status: 'normal' | 'menyimpang' }
+
+/**
+ * Kata status suhu yang membedakan "masih" dan "sudah lewat" (status 24 jam + bacaan terakhir, tanpa logika baru):
+ * 'Normal' · 'Sempat menyimpang · kini normal' · 'Menyimpang · masih di luar target' · 'Menyimpang' (tanpa bacaan).
+ */
+export function tempStatusWord(z: ZoneReading): string {
+  if (z.status !== 'menyimpang') return TEMP_WORD.normal
+  if (z.currentC === null || !Number.isFinite(z.currentC)) return TEMP_WORD.menyimpang
+  return zoneInRange(z.zone, z.currentC) ? `${TEMP_WORD.sempat} · kini normal` : `${TEMP_WORD.menyimpang} · masih di luar target`
 }
 
-export function zoneLine(z: { zone: ZoneName; currentC: number | null; status: 'normal' | 'menyimpang' }): string {
-  return `${ZONE_LABEL[z.zone]} ${formatCelsius(z.currentC)} · ${TEMP_WORD[z.status]}`
+/** Keterangan di bawah zona yang Menyimpang (apa yang terjadi); keadaan sekarang ada di tempStatusWord. Null bila Normal. */
+export function tempNote(z: ZoneReading): string | null {
+  return z.status === 'menyimpang' ? DEVIATION : null
+}
+
+export function zoneLine(z: ZoneReading): string {
+  return `${ZONE_LABEL[z.zone]} ${formatCelsius(z.currentC)} · ${tempStatusWord(z)}`
 }
 
 // ── advisor ────────────────────────────────────────────────────────────────────
@@ -100,11 +110,26 @@ export const ADVICE_KIND: Record<AdviceKind, { label: string; impact: string; no
   rute: { label: 'Rute lambat', impact: 'Biaya jam truk terbuang (30 hari)' },
   suhu: {
     label: 'Suhu',
-    impact: 'Nilai stok di zona ini — bukan kerugian',
-    note: 'Ini nilai seluruh stok di ruang dingin yang perlu dicek. Batch Kritis/Expired di dalamnya sudah ikut dihitung di Value at Risk gudang ini.',
+    impact: 'Nilai seluruh stok di ruang ini (semua status)',
+    note: 'Bisa lebih besar dari Value at Risk gudang: masalah suhu mengancam semua barang di ruang itu, bukan hanya yang hampir kedaluwarsa.',
   },
-  kuota: { label: 'Kuota truk', impact: 'Potensi hemat biaya truk menginap' },
-  akurasi: { label: 'Akurasi stok', impact: 'Nilai selisih hitung stok' },
+  kuota: { label: 'Kuota truk', impact: 'Potensi hemat demurrage' },
+  akurasi: { label: 'Akurasi stok', impact: 'Nilai selisih hitung' },
+}
+
+/** Zona saran suhu, dibaca dari judulnya ("Cek cold room frozen …"); domain Advisor tidak diubah. */
+export function adviceZone(a: { kind: AdviceKind; title: string }): ZoneName | null {
+  if (a.kind !== 'suhu') return null
+  const m = a.title.match(/\b(chilled|frozen)\b/)
+  return m ? (m[1] as ZoneName) : null
+}
+
+/** Label Rp saran; untuk suhu menyebut ruangnya ("ruang beku" / "ruang chilled"). */
+export function adviceImpact(a: { kind: AdviceKind; title: string }): string {
+  if (a.kind !== 'suhu') return ADVICE_KIND[a.kind].impact
+  const z = adviceZone(a)
+  return z === 'frozen' ? 'Nilai seluruh stok di ruang beku ini (semua status)'
+    : z === 'chilled' ? 'Nilai seluruh stok di ruang chilled ini (semua status)' : ADVICE_KIND.suhu.impact
 }
 
 // ── log gate-in ────────────────────────────────────────────────────────────────
@@ -274,7 +299,7 @@ export const TERMS = {
   },
   fefo: {
     label: 'Matriks FEFO', title: 'Apa itu FEFO?', plain: 'yang kedaluwarsa duluan, keluar duluan',
-    hint: 'Satu balok = satu batch (satu kiriman produksi). Makin ke kiri, makin dekat tanggal kedaluwarsa.',
+    hint: 'Satu balok = satu batch (satu kelompok produksi). Makin ke kiri, makin dekat tanggal kedaluwarsa.',
     body: [
       'FEFO = First Expired, First Out: barang yang paling cepat kedaluwarsa dikirim lebih dulu, bukan yang paling lama disimpan.',
       'Tiap baris = rak satu gudang; satu balok = satu batch, diletakkan di tengah kelompok sisa harinya (perkiraan; klik untuk hari pasti).',
@@ -345,12 +370,13 @@ export const STATUS_LEGEND: readonly { status: FefoStatus; word: string; meaning
 export const TEMP_LEGEND = [
   { word: TEMP_WORD.normal, meaning: 'suhu dalam target' },
   { word: TEMP_WORD.menyimpang, meaning: 'di luar target > 30 menit' },
+  { word: TEMP_WORD.sempat, meaning: 'tadi di luar target, sekarang normal' },
 ] as const
 
 /** Panel "Cara membaca dasbor ini": 5 langkah, masing-masing ≤ 15 kata (kata kunci + kalimat). */
 export const GUIDE_STEPS: readonly { lead: string; text: string; link?: { href: string; label: string } }[] = [
   { lead: 'Apa ini', text: 'pusat kendali stok dingin dan truk di 4 gudang Jawa Timur.' },
-  { lead: 'Rak FEFO', text: 'satu balok = satu batch (satu kiriman produksi); makin kiri, makin cepat kedaluwarsa.' },
+  { lead: 'Rak FEFO', text: 'satu balok = satu batch (satu kelompok produksi); makin kiri, makin cepat kedaluwarsa.' },
   { lead: 'Advisor', text: 'saran tindakan, diurutkan dari Rupiah terbesar yang bisa diselamatkan.' },
   { lead: 'Kuota truk', text: 'tiap gudang maksimal 2 truk per hari; truk ke-3 dijadwal ulang.' },
   { lead: 'Coba sendiri', text: 'daftarkan truk sebagai sopir di', link: { href: '/checkin', label: 'Portal sopir' } },

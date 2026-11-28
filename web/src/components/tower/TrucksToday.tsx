@@ -27,11 +27,17 @@ export function TrucksToday({ rows, selected }: { rows: Row[]; selected: string 
           const dim = selected !== 'ALL' && selected !== r.code
           return (
             <li key={r.code} data-testid={`truk-${r.code}`} className={`py-3 first:pt-0 last:pb-0 ${dim ? 'opacity-45' : ''}`}>
-              <div className="flex items-baseline justify-between gap-2">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-2">
                 <span className="text-[14px] font-medium text-ink">{r.name}</span>
                 <span className="text-[13px] tabular-nums">
-                  {full ? <span className="font-medium text-ink">Penuh </span> : <span className="text-ink-2">Sisa {r.capacity - r.used} slot · </span>}
-                  <span className={full ? 'text-ink' : 'text-ink-2'}>{r.used}/{r.capacity}{full ? '' : ' terisi'}</span>
+                  {full ? (
+                    <>
+                      <span className="font-medium text-ink">Penuh {r.used}/{r.capacity}</span>
+                      <span className="text-ink-2"> · tidak ada truk lagi</span>
+                    </>
+                  ) : (
+                    <span className="text-ink-2">Sisa {r.capacity - r.used} slot ({r.capacity - r.used} truk lagi) · {r.used}/{r.capacity} terisi</span>
+                  )}
                 </span>
               </div>
               <ul className="mt-2 flex flex-col gap-1">

@@ -9,7 +9,7 @@ import type { FefoStatus } from '@/lib/domain/fefo'
 import { BAND_BINS, BAND_ORDER, BAND_SPAN, RULER_TICKS, dayToX, layoutRow, rackSummary, weekList } from '@/lib/fefo-rack'
 import { formatRupiah, rupiahParts } from '@/lib/format'
 import type { TowerData } from '@/lib/queries/tower'
-import { FEFO_META, TEMP_WORD, TERMS, ZONE_LABEL, batchAriaLabel, formatCelsius, tempNote } from '@/lib/tower-view'
+import { FEFO_META, TEMP_WORD, TERMS, ZONE_LABEL, batchAriaLabel, formatCelsius, tempNote, tempStatusWord } from '@/lib/tower-view'
 import type { DetailBatch } from './BatchDetail'
 import { FefoInteractive } from './FefoInteractive'
 
@@ -52,8 +52,10 @@ function Temps({ w }: { w: Wh }) {
               <Thermometer aria-hidden size={16} strokeWidth={1.5} className={bad ? 'text-kritis-ink' : 'text-muted'} />
               <span>{ZONE_LABEL[z.zone]}</span>
               <span className="text-right font-mono text-[12px] whitespace-nowrap text-ink tabular-nums">{formatCelsius(z.currentC)}</span>
-              <span className={`pl-1.5 text-[12px] ${bad ? 'font-medium text-kritis-ink' : ''}`}>{TEMP_WORD[z.status]}</span>
+              {bad ? <span /> : <span className="pl-1.5 text-[12px]">{TEMP_WORD.normal}</span>}
             </p>
+            {/* status menyimpang di baris sendiri (kalimatnya panjang): kata + keadaan sekarang, lalu kejadiannya */}
+            {bad ? <p className="mt-0.5 ml-[22px] text-[12px] leading-4 font-medium text-kritis-ink">{tempStatusWord(z)}</p> : null}
             {note ? <p className="mt-0.5 ml-[22px] max-w-[18rem] text-[12px] leading-4 text-muted">{note}</p> : null}
           </li>
         )
@@ -145,8 +147,8 @@ function RackRow({ row, trackH }: { row: ReturnType<typeof rackSummary>['rows'][
                     <span className="text-[13px] text-ink-2">{s === 'hitam' ? 'batch' : FEFO_META[s].count}</span>
                     {s === 'hitam' ? <span className="sr-only"> expired</span> : null}
                   </span>
-                  <span className={`block whitespace-nowrap tabular-nums ${RISK_INK[s]}`}>
-                    <span className="sr-only">nilai </span>{formatRupiah(row.bands[s].valueRp)}
+                  <span className={`block tabular-nums ${RISK_INK[s]}`}>
+                    <span className="text-muted">nilai </span><span className="whitespace-nowrap">{formatRupiah(row.bands[s].valueRp)}</span>
                   </span>
                   <span className="sr-only">di {w.name}, lihat daftar</span>
                 </span>
@@ -242,11 +244,15 @@ export function FefoRack({ fefo, className = '' }: { fefo: TowerData['fefo']; cl
               </div>
               {/* Penggaris hari bersama */}
               <div className="grid gap-x-6 lg:grid-cols-[216px_minmax(0,1fr)]">
-                <p className="hidden pt-1.5 text-right text-[12px] leading-4 font-medium text-ink-2 lg:block">
-                  Sisa hari sebelum kedaluwarsa →
+                <p className="hidden pt-1.5 text-right text-[12px] leading-4 text-ink-2 lg:block">
+                  <span className="font-medium">Sisa hari sebelum kedaluwarsa →</span>
+                  <br />
+                  Tinggi tumpukan = jumlah batch
                 </p>
                 <div>
-                  <p className="pt-1.5 text-[12px] leading-4 font-medium text-ink-2 lg:hidden">Sisa hari sebelum kedaluwarsa →</p>
+                  <p className="pt-1.5 text-[12px] leading-4 text-ink-2 lg:hidden">
+                    <span className="font-medium">Sisa hari sebelum kedaluwarsa →</span> · tinggi tumpukan = jumlah batch
+                  </p>
                   <div aria-hidden className="relative h-6">
                     {RULER_TICKS.map((t) => (
                       <span

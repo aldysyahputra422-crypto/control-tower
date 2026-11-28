@@ -195,8 +195,9 @@ test('advisor menampilkan saran mutasi KJY → SBY', async ({ page }) => {
 test('zona frozen MJK berstatus Menyimpang', async ({ page }) => {
   await page.goto('/')
   const row = page.getByTestId('fefo-MJK')
-  await expect(row.getByTestId('temp-frozen')).toContainText(/Frozen\s*−?\d+,\d °C\s*Menyimpang/)
-  await expect(row.getByTestId('temp-frozen')).toContainText(/di luar target lebih dari 30 menit dalam 24 jam terakhir; saat ini (sudah dalam|masih di luar) target/)
+  // keadaan sekarang ada di kata statusnya: "Sempat menyimpang · kini normal" atau "Menyimpang · masih di luar target"
+  await expect(row.getByTestId('temp-frozen')).toContainText(/Frozen\s*−?\d+,\d °C\s*(Sempat menyimpang · kini normal|Menyimpang · masih di luar target)/)
+  await expect(row.getByTestId('temp-frozen')).toContainText('di luar target lebih dari 30 menit dalam 24 jam terakhir')
   await expect(row.getByTestId('temp-chilled')).toContainText(/Chilled\s*\d+,\d °C\s*Normal/)
   await expect(page.getByRole('region', { name: 'Matriks FEFO per gudang' })).toContainText('target chilled 2–8 °C, frozen ≤ −18 °C')
   // filter gudang: hanya satu baris

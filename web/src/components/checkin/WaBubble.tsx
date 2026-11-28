@@ -27,7 +27,7 @@ export function WaBubble({ wa, to }: { wa: WaInfo; to?: string }) {
           className="relative max-w-[92%] rounded-[14px] rounded-tl-[4px] bg-[color-mix(in_srgb,var(--color-hijau)_16%,white)] px-3.5 pb-5 pt-2.5 text-[15px] leading-[1.45] text-ink whitespace-pre-line break-words"
         >
           {wa.text}
-          <span aria-hidden className="absolute bottom-1.5 right-3 text-[12px] text-neutral-500 tabular-nums">{jamSekarang()}</span>
+          <span aria-hidden className="absolute bottom-1.5 right-3 text-[12px] text-ink-2 tabular-nums">{jamSekarang()}</span>
         </div>
       </div>
       <p className="mt-3 flex items-center gap-2 text-[13px] text-neutral-600" role="status">

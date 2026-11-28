@@ -169,7 +169,7 @@ function Dashboard({ d, demo }: { d: TowerData; demo: boolean }) {
         <FefoRack fefo={d.fefo} className={FEFO_CLS} />
       </PanelBoundary>
       <PanelBoundary title="Advisor: aksi teratas" className={ADVISOR_CLS}>
-        <AdvisorList advice={d.advice} warehouses={d.warehouses} className={ADVISOR_CLS} />
+        <AdvisorList advice={d.advice} warehouses={d.warehouses} fefo={d.fefo} className={ADVISOR_CLS} />
       </PanelBoundary>
       <PanelBoundary title="Log gate-in" className={GATE_CLS}>
         <GateInLog rows={d.gateLog} today={d.today} className={GATE_CLS} />

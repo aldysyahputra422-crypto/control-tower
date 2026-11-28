@@ -60,13 +60,16 @@ describe('suhu', () => {
     expect(zoneTarget('chilled')).toBe('target 2–8 °C')
     expect(zoneTarget('frozen')).toBe('target ≤ −18 °C')
     expect(zoneLine({ zone: 'chilled', currentC: 4.2, status: 'normal' })).toBe('Chilled 4,2 °C · Normal')
-    expect(zoneLine({ zone: 'frozen', currentC: -15.8, status: 'menyimpang' })).toBe('Frozen −15,8 °C · Menyimpang')
+    expect(zoneLine({ zone: 'frozen', currentC: -15.8, status: 'menyimpang' })).toBe('Frozen −15,8 °C · Menyimpang · masih di luar target')
   })
-  it('catatan zona menyimpang: bedakan "masih di luar target" dan "sekarang sudah dalam target"', () => {
+  it('kata status suhu membedakan "masih" dan "sempat"; catatan menjelaskan kejadiannya', async () => {
+    const { tempStatusWord } = await import('@/lib/tower-view')
+    expect(tempStatusWord({ zone: 'frozen', currentC: -20.8, status: 'menyimpang' })).toBe('Sempat menyimpang · kini normal')
+    expect(tempStatusWord({ zone: 'frozen', currentC: -15.8, status: 'menyimpang' })).toBe('Menyimpang · masih di luar target')
+    expect(tempStatusWord({ zone: 'chilled', currentC: null, status: 'menyimpang' })).toBe('Menyimpang')
+    expect(tempStatusWord({ zone: 'chilled', currentC: 4.2, status: 'normal' })).toBe('Normal')
     expect(tempNote({ zone: 'frozen', currentC: -20.8, status: 'menyimpang' }))
-      .toBe('di luar target lebih dari 30 menit dalam 24 jam terakhir; saat ini sudah dalam target')
-    expect(tempNote({ zone: 'frozen', currentC: -15.8, status: 'menyimpang' }))
-      .toBe('di luar target lebih dari 30 menit dalam 24 jam terakhir; saat ini masih di luar target')
+      .toBe('di luar target lebih dari 30 menit dalam 24 jam terakhir')
     expect(tempNote({ zone: 'chilled', currentC: null, status: 'menyimpang' }))
       .toBe('di luar target lebih dari 30 menit dalam 24 jam terakhir')
     expect(tempNote({ zone: 'chilled', currentC: 4.2, status: 'normal' })).toBeNull()
@@ -168,5 +171,17 @@ describe('keterbacaan awam (§10.5)', () => {
     expect(isStylisedPhoto(null)).toBe(false)
     expect(truckPhotoCaption('p-1-truck.png')).toContain('3 warna')
     expect(truckPhotoCaption('p-1-truck.jpg')).not.toContain('3 warna')
+  })
+})
+
+describe('label Rp saran (round 3)', () => {
+  it('tiap jenis saran punya label 2–6 kata; suhu menyebut ruangnya', async () => {
+    const { ADVICE_KIND, adviceImpact, adviceZone } = await import('@/lib/tower-view')
+    expect(ADVICE_KIND.akurasi.impact).toBe('Nilai selisih hitung')
+    expect(ADVICE_KIND.kuota.impact).toBe('Potensi hemat demurrage')
+    const s = { kind: 'suhu' as const, title: 'Cek cold room frozen di Gudang Mojokerto' }
+    expect(adviceZone(s)).toBe('frozen')
+    expect(adviceImpact(s)).toBe('Nilai seluruh stok di ruang beku ini (semua status)')
+    expect(adviceImpact({ kind: 'mutasi', title: 'x' })).toBe('Potensi hemat')
   })
 })

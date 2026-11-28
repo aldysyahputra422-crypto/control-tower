@@ -274,7 +274,9 @@ export function FefoInteractive({ batches, week, children }: { batches: DetailBa
             </div>
           </div>
           <div className="mt-3 flex items-center justify-between border-t border-hairline pt-2.5">
-            <span className="text-[14px] font-medium text-ink tabular-nums">{formatRupiah(b.valueRp)}</span>
+            <span className="text-[14px] font-medium text-ink tabular-nums">
+              <span className="text-[12px] font-normal text-muted">nilai stok </span>{formatRupiah(b.valueRp)}
+            </span>
             <button
               type="button"
               onClick={() => {

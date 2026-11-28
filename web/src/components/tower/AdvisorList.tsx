@@ -7,28 +7,35 @@ import { Stamp } from '@/components/ui/Stamp'
 import type { Advice, AdviceKind } from '@/lib/domain/advisor'
 import { formatRupiah, rupiahParts } from '@/lib/format'
 import type { TowerData } from '@/lib/queries/tower'
-import { ADVICE_KIND, TERMS } from '@/lib/tower-view'
+import { ADVICE_KIND, TERMS, adviceImpact, adviceZone, tempStatusWord } from '@/lib/tower-view'
 
 const ICON: Record<AdviceKind, LucideIcon> = {
   mutasi: ArrowLeftRight, rute: Route, suhu: Thermometer, kuota: Truck, akurasi: ClipboardCheck,
 }
 
-function Kind({ a, where }: { a: Advice; where: string }) {
+function Kind({ a, where, status }: { a: Advice; where: string; status?: string | null }) {
   const Icon = ICON[a.kind]
   return (
-    <span className="inline-flex items-center gap-1.5 text-[12px] leading-4 text-ink-2">
+    <span className="inline-flex flex-wrap items-center gap-x-1.5 text-[12px] leading-4 text-ink-2">
       <Icon aria-hidden size={16} strokeWidth={1.5} className="text-muted" />
       <span className="font-medium whitespace-nowrap text-ink">{ADVICE_KIND[a.kind].label}</span>
       <span className="text-muted">· {where}</span>
+      {status ? <span className="font-medium text-kritis-ink">· {status}</span> : null}
     </span>
   )
 }
 
 /** Advisor berbasis aturan: satu saran utama (Rp lebih dulu, stempel bila menyangkut satu batch) + daftar ringkas. */
-export function AdvisorList({ advice, warehouses, className = '' }: {
-  advice: TowerData['advice']; warehouses: TowerData['warehouses']; className?: string
+export function AdvisorList({ advice, warehouses, fefo = [], className = '' }: {
+  advice: TowerData['advice']; warehouses: TowerData['warehouses']; fefo?: TowerData['fefo']; className?: string
 }) {
   const name = new Map(warehouses.map((w) => [w.code, w.name]))
+  // saran suhu: tulis keadaan zona sekarang ("Sempat menyimpang · kini normal" / "Menyimpang · masih di luar target")
+  const zoneWord = (a: Advice) => {
+    const z = adviceZone(a)
+    const zone = z ? fefo.find((w) => w.code === a.warehouseCode)?.zones.find((x) => x.zone === z) : undefined
+    return zone ? tempStatusWord(zone) : null
+  }
   const where = (a: Advice) => name.get(a.warehouseCode) ?? a.warehouseCode
   const [lead, ...rest] = advice
   return (
@@ -51,8 +58,8 @@ export function AdvisorList({ advice, warehouses, className = '' }: {
             className="flex flex-col border-b border-hairline pb-5 xl:border-r xl:border-b-0 xl:pr-8 xl:pb-0 xl:[grid-row:1/span_var(--n)]"
             style={{ '--n': Math.max(1, rest.length) } as React.CSSProperties}
           >
-            <Kind a={lead} where={where(lead)} />
-            <p className="mt-3 text-[12px] leading-4 text-ink-2">{ADVICE_KIND[lead.kind].impact}</p>
+            <Kind a={lead} where={where(lead)} status={zoneWord(lead)} />
+            <p className="mt-3 text-[12px] leading-4 text-ink-2">{adviceImpact(lead)}</p>
             {(() => {
               const p = rupiahParts(lead.impactRp)
               return <BigNumber prefix={p.prefix} value={p.value} unit={p.unit || undefined} />
@@ -71,14 +78,14 @@ export function AdvisorList({ advice, warehouses, className = '' }: {
           {rest.map((a) => (
             <li key={`${a.kind}-${a.title}`} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 border-b border-hairline py-3 last:border-b-0 xl:[&:nth-child(2)]:pt-0">
               <div className="min-w-0">
-                <Kind a={a} where={where(a)} />
+                <Kind a={a} where={where(a)} status={zoneWord(a)} />
                 <p className="mt-1 text-[14px] leading-5 text-ink">{a.title}</p>
                 <p className="text-[12px] leading-4 text-muted">{a.reason}</p>
                 {ADVICE_KIND[a.kind].note ? <p className="mt-1 text-[12px] leading-4 text-muted">{ADVICE_KIND[a.kind].note}</p> : null}
               </div>
               <p className="text-right">
                 <span className="block text-[14px] font-medium whitespace-nowrap text-ink tabular-nums">{formatRupiah(a.impactRp)}</span>
-                <span className="block text-[12px] leading-4 text-muted">{ADVICE_KIND[a.kind].impact}</span>
+                <span className="block max-w-[14rem] text-[12px] leading-4 text-muted">{adviceImpact(a)}</span>
               </p>
             </li>
           ))}
