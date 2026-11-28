@@ -14,23 +14,23 @@
   --color-card: #ffffff;
   --color-raised: #eef0f2; /* hover / aktif: satu langkah permukaan */
   --color-ink: #16181b;
-  --color-ink-2: #50565e;
-  --color-muted: #666c74; /* ≥ 4,6:1 di putih, page, raised (teks redup terkecil tetap terbaca) */
-  --color-hairline: rgb(22 24 27 / 0.08);
-  --color-hairline-strong: rgb(22 24 27 / 0.14);
+  --color-ink-2: #434950;
+  --color-muted: #5a6068; /* ≥ 5,5:1 di putih, page, raised */
+  --color-hairline: rgb(22 24 27 / 0.12);
+  --color-hairline-strong: rgb(22 24 27 / 0.20);
   --color-lime: #d4f36b;
 
   /* FEFO: fill = balok/garis, ink = teks (≥ 4,5:1 di putih), band = latar pita */
   --color-expired: #1d1f22;
   --color-expired-hatch: #4a4e54;
-  --color-kritis: #c8402a;
-  --color-kritis-ink: #b8361f;
+  --color-kritis: #d03a1e;
+  --color-kritis-ink: #b02f17;
   --color-kritis-band: #fbefec;
-  --color-waspada: #d9a443;
-  --color-waspada-ink: #8f5a0f;
+  --color-waspada: #e0992a;
+  --color-waspada-ink: #854f00;
   --color-waspada-band: #fbf5e9;
-  --color-aman: #c9d9d5;
-  --color-aman-ink: #4f6c65;
+  --color-aman: #b6d6cc;
+  --color-aman-ink: #3c6a5d;
 
   /* Alias lama untuk portal sopir (Task 9/10): bukan status FEFO, jangan dipakai di dasbor. */
   --color-bg: #f3f4f5;
@@ -42,7 +42,7 @@
   --color-merah: #b8361f;
   --color-hitam: #1d1f22;
   /* neutral-500 bawaan (#737373) hanya 4,4:1 di card-muted portal → disamakan dengan muted */
-  --color-neutral-500: #666c74;
+  --color-neutral-500: #5a6068;
 
   --radius-panel: 20px;
   --radius-card: 12px;
