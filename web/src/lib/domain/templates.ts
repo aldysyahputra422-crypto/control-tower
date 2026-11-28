@@ -13,6 +13,11 @@ export function waAccepted(v: {
   ].join('\n')
 }
 
+/** Satu baris slot pengganti di pesan penolakan (dipakai API dan contoh chat di studi kasus). */
+export function waAlternative(v: { tanggal: string; gudang: string; jam: string; cadangan?: boolean }): string {
+  return `${v.tanggal}, Gudang ${v.gudang}, jam ${v.jam}` + (v.cadangan ? ' (perlu konfirmasi admin logistik)' : '')
+}
+
 export function waRejected(v: {
   nama: string; gudang: string; tanggal: string; alternatif: string[]; link: string
 }): string {

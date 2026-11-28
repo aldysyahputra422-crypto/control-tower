@@ -3,7 +3,7 @@ import { skipTour } from './helpers'
 
 test.beforeEach(({ page }) => skipTour(page))
 
-test('studi kasus: VaR sama dengan kartu di dasbor, atribusi CC BY 4.0, teks tanpa istilah teknis, tanpa error konsol', async ({ page }) => {
+test('studi kasus: VaR sama dengan kartu di dasbor, atribusi CC BY 4.0, dua contoh chat WhatsApp, teks tanpa istilah teknis, tanpa error konsol', async ({ page }) => {
   const errors: string[] = []
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
   page.on('pageerror', (e) => errors.push(e.message))
@@ -16,7 +16,7 @@ test('studi kasus: VaR sama dengan kartu di dasbor, atribusi CC BY 4.0, teks tan
 
   await page.goto('/studi-kasus')
   await expect(page.getByRole('heading', { level: 1 })).toContainText('4 gudang produk dingin')
-  for (const name of ['Masalah', 'Apa yang dikerjakan gudang', 'Dampak di data demo', 'Asal data', 'Atribusi data', 'Keterbatasan', 'Kredit']) {
+  for (const name of ['Masalah', 'Apa yang dikerjakan gudang', 'Kabar ke sopir', 'Dampak di data demo', 'Asal data', 'Atribusi data', 'Keterbatasan', 'Kredit']) {
     await expect(page.getByRole('heading', { level: 2, name, exact: true })).toBeVisible()
   }
 
@@ -41,7 +41,21 @@ test('studi kasus: VaR sama dengan kartu di dasbor, atribusi CC BY 4.0, teks tan
   await expect(table.getByRole('row', { name: /Pola keterlambatan pengiriman/ })).toContainText('Asli (DataCo)')
   await expect(table.getByRole('row', { name: /Penolakan truk 30 hari/ })).toContainText('Simulasi')
 
+  // dua contoh chat WhatsApp menggantikan video: diterima dengan Gate Pass, ditolak dengan jadwal pengganti
+  const accepted = page.getByTestId('wa-diterima')
+  const rejected = page.getByTestId('wa-ditolak')
+  await expect(accepted).toBeVisible()
+  await expect(rejected).toBeVisible()
+  await expect(accepted).toContainText(/GATE PASS/i)
+  await expect(accepted).toContainText('DITERIMA')
+  await expect(accepted).toContainText(/GP-SDA-\d{6}-1/)
+  await expect(rejected).toContainText(/DITOLAK/i)
+  await expect(rejected).toContainText('PENUH (2/2)')
+  await expect(rejected).toContainText('Slot yang masih kosong:')
+  await expect(accepted.getByRole('img')).toHaveAttribute('aria-label', /diterima.*Gate Pass/)
+  await expect(rejected.getByRole('img')).toHaveAttribute('aria-label', /penuh/)
   await expect(page.locator('video')).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Video demo WhatsApp' })).toHaveCount(0)
 
   // teks halaman tanpa sebutan AI, istilah perangkat lunak, atau kata promosi. Di luar pemeriksaan: blok kredit dan
   // atribusi (wajib menyebut nama proyek pihak ketiga) dan isi pesan WhatsApp (salinan persis pesan ke sopir, berisi URL situs).

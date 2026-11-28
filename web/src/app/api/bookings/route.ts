@@ -6,7 +6,7 @@ import { PHOTO_TYPES, bookingView, checkPhoto, warehouseName } from '@/lib/booki
 import { SLOT_WINDOWS } from '@/lib/domain/constants'
 import { formatTanggal, todayWIB } from '@/lib/domain/dates'
 import { normalizePhone } from '@/lib/domain/phone'
-import { waAccepted, waRejected } from '@/lib/domain/templates'
+import { waAccepted, waAlternative, waRejected } from '@/lib/domain/templates'
 import { photoStore } from '@/lib/storage/photos'
 import { scopeFromRequest } from '@/lib/session'
 import { sendWa } from '@/lib/wa/openwa'
@@ -85,9 +85,9 @@ export async function POST(req: Request) {
   const alternatives = r.alternatives.map((a) => ({ ...a, warehouseName: names.get(a.warehouseCode)! }))
   const text = waRejected({
     nama: v.driverName, gudang, tanggal: formatTanggal(v.date),
-    alternatif: alternatives.map((a) =>
-      `${formatTanggal(a.date)}, Gudang ${a.warehouseName}, jam ${SLOT_WINDOWS[a.slot]}`
-      + (a.kind === 'cadangan' ? ' (perlu konfirmasi admin logistik)' : '')),
+    alternatif: alternatives.map((a) => waAlternative({
+      tanggal: formatTanggal(a.date), gudang: a.warehouseName, jam: SLOT_WINDOWS[a.slot], cadangan: a.kind === 'cadangan',
+    })),
     link: process.env.PUBLIC_PORTAL_URL || 'http://localhost:3000/checkin',
   })
   const wa = await sendWa(normalizePhone(v.phone) ?? v.phone, text)

@@ -3,12 +3,13 @@ import Link from 'next/link'
 import { connection } from 'next/server'
 import { Suspense, type ReactNode } from 'react'
 import { sql } from 'drizzle-orm'
+import { WaChatMock } from '@/components/case/WaChatMock'
 import { BigNumber } from '@/components/ui/BigNumber'
 import { Card } from '@/components/ui/Card'
 import { Rail } from '@/components/ui/Rail'
 import { caseStudyNumbers, type CaseStudyNumbers } from '@/lib/case-study'
 import {
-  APPROACH, ATTRIBUTION, CREDITS, HERO, IMPACT, LIMITS, LINKS, META, PROBLEM, PROVENANCE, REPO_BRANCH, REPO_URL,
+  APPROACH, ATTRIBUTION, CREDITS, HERO, IMPACT, LIMITS, LINKS, META, PROBLEM, PROVENANCE, REPO_BRANCH, REPO_URL, WHATSAPP,
 } from '@/lib/case-study-copy'
 import { db } from '@/lib/db/client'
 import { routes } from '@/lib/db/schema'
@@ -192,6 +193,20 @@ function Attribution() {
   )
 }
 
+/** Dua contoh pesan WhatsApp ke sopir, berdampingan di layar lebar dan bertumpuk di HP. */
+function WhatsAppChats() {
+  return (
+    <Section id="whatsapp" title={WHATSAPP.heading}>
+      <p className="mt-2 max-w-[760px] text-[15px] leading-6 text-ink-2">{WHATSAPP.lead}</p>
+      <div className="mt-5 grid gap-6 md:grid-cols-2 md:gap-8">
+        <WaChatMock variant="diterima" />
+        <WaChatMock variant="ditolak" />
+      </div>
+      <p className="mt-3 text-[13px] leading-5 text-muted">{WHATSAPP.note}</p>
+    </Section>
+  )
+}
+
 function Closing() {
   return (
     <div className="grid gap-8 border-t border-hairline-strong pt-8 md:grid-cols-2">
@@ -232,6 +247,7 @@ async function CaseStudy() {
       <Hero />
       <Problem />
       <Approach />
+      <WhatsAppChats />
       <Impact n={n} />
       <Provenance />
       <div className="border-t border-hairline-strong pt-8">
