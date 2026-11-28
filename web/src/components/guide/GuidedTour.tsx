@@ -37,6 +37,21 @@ export async function startTour(): Promise<void> {
     running = false
     return
   }
+  // Tab / Shift+Tab terjebak di dalam popover selama tur terbuka
+  let popoverEl: HTMLElement | null = null
+  const trap = (e: KeyboardEvent) => {
+    if (e.key !== 'Tab' || !popoverEl) return
+    const items = Array.from(popoverEl.querySelectorAll<HTMLElement>('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'))
+      .filter((b) => !(b as HTMLButtonElement).disabled && b.offsetParent !== null && getComputedStyle(b).visibility !== 'hidden')
+    if (!items.length) { e.preventDefault(); return }
+    const first = items[0]
+    const last = items[items.length - 1]
+    const active = document.activeElement
+    if (!popoverEl.contains(active)) { e.preventDefault(); (e.shiftKey ? last : first).focus({ preventScroll: true }) }
+    else if (e.shiftKey && active === first) { e.preventDefault(); last.focus({ preventScroll: true }) }
+    else if (!e.shiftKey && active === last) { e.preventDefault(); first.focus({ preventScroll: true }) }
+  }
+  document.addEventListener('keydown', trap, true)
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
   const tour = mod.driver({
@@ -64,7 +79,9 @@ export async function startTour(): Promise<void> {
     })),
     onPopoverRender: (p, { driver }) => {
       const w = p.wrapper
+      popoverEl = w
       w.setAttribute('role', 'dialog')
+      w.setAttribute('aria-modal', 'true')
       w.setAttribute('aria-labelledby', p.title.id)
       w.setAttribute('aria-describedby', p.description.id)
       // tombol tutup bawaan (×) jadi "Lewati" di kaki popover, sebelum Kembali/Lanjut
@@ -89,6 +106,8 @@ export async function startTour(): Promise<void> {
     onDestroyStarted: (_el, _step, { driver }) => {
       markTourSeen()
       running = false
+      document.removeEventListener('keydown', trap, true)
+      popoverEl = null
       driver.destroy()
       // driver.js memfokus ulang elemen lamanya setelah hook ini: tunggu satu frame
       requestAnimationFrame(() => {

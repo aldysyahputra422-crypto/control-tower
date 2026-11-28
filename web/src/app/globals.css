@@ -253,7 +253,8 @@ body {
   .driver-popover.ct-tour {
     top: auto !important;
     right: 16px !important;
-    bottom: calc(16px + env(safe-area-inset-bottom)) !important;
+    /* sisakan ±56 px di kanan bawah untuk badge pihak ketiga */
+    bottom: calc(72px + env(safe-area-inset-bottom)) !important;
     left: 16px !important;
     width: auto;
     max-width: none;

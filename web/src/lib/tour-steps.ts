@@ -19,14 +19,14 @@ export const TOUR_STEPS: readonly TourStep[] = [
     body: 'Satu balok = satu batch (satu kelompok produksi). Makin kiri, makin dekat kedaluwarsa. Keluarkan balok paling kiri lebih dulu.',
   },
   {
-    target: '[data-tour="minggu"]',
-    title: 'Tangani minggu ini',
-    body: 'Expired dan rusak ada di baris atas, lalu Kritis yang tinggal 7 hari atau kurang. Klik baris untuk melihat baloknya di rak.',
-  },
-  {
     target: '[data-tour="suhu"]',
     title: 'Suhu tiap zona',
     body: 'Chilled dan Frozen tiap gudang. Menyimpang artinya di luar target lebih dari 30 menit: periksa pintu dan unit pendingin.',
+  },
+  {
+    target: '[data-tour="minggu"]',
+    title: 'Tangani minggu ini',
+    body: 'Expired dan rusak ada di baris atas, lalu Kritis yang tinggal 7 hari atau kurang. Klik baris untuk melihat baloknya di rak.',
   },
   {
     target: '[data-tour="truk"]',
