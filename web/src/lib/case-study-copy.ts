@@ -10,8 +10,11 @@ import type { CaseStudyNumbers } from './case-study'
 import { DEMURRAGE_COST_PER_NIGHT } from './domain/constants'
 import { formatDecimal, formatDelay, formatPct, formatRupiah } from './format'
 
-/** Isi saat repo sudah publik, mis. 'https://github.com/<akun>/control-tower'. null → teks "menyusul", bukan tautan mati. */
-export const REPO_URL: string | null = null
+/** Repo publik. null → teks "menyusul", bukan tautan mati. */
+export const REPO_URL: string | null = 'https://github.com/aldysyahputra422-crypto/control-tower'
+/** Cabang yang berisi kode (main hanya berisi dokumen awal); dipakai untuk tautan file. */
+export const REPO_BRANCH = 'feat/control-tower'
+export const LIVE_URL = 'https://control-tower-gudang-dingin.netlify.app'
 
 export const META = {
   title: 'Studi kasus · Control Tower Gudang Dingin Jawa Timur',
@@ -183,8 +186,6 @@ export const VIDEO = {
   heading: 'Video demo WhatsApp',
   src: '/demo-wa.mp4',
   caption: 'Sopir mendaftar di portal, kuota penuh, lalu pesan penolakan berisi tanggal alternatif masuk ke WhatsApp.',
-  placeholderTitle: 'Video demo WhatsApp menyusul',
-  placeholderBody: 'Sementara itu, coba portal sopir: layar diterima dan ditolak sama-sama menampilkan pratinjau pesan WhatsApp.',
 }
 
 export const LIMITS = {
@@ -211,5 +212,7 @@ export const LINKS = {
   dashboard: 'Buka dasbor',
   portal: 'Coba portal sopir',
   repo: 'Kode di GitHub',
+  live: 'Live demo',
+  github: 'GitHub',
   repoPending: 'Tautan GitHub menyusul',
 }

@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Root repo: `/Users/mac/Documents/Claude/control-tower` (git di-init di Task 1). Commit lokal saja; **tidak ada push** tanpa persetujuan pemilik.
+- Root repo: `control-tower/` (root repo ini; git di-init di Task 1). Commit lokal saja; **tidak ada push** tanpa persetujuan pemilik.
 - Tanpa Docker. Postgres lokal: `brew install postgresql@16`; DB `control_tower` (dev) dan `control_tower_test` (uji).
 - "Hari ini" selalu dihitung di zona **Asia/Jakarta (WIB)**, tidak pernah dari jam server UTC.
 - 4 gudang, kode tetap: `KJY` Kejayan (Pasuruan), `SDA` Sidoarjo, `MJK` Mojokerto, `SBY` Surabaya. Pabrik fiktif: `PDN` Pabrik Pandaan, `GRS` Pabrik Gresik.

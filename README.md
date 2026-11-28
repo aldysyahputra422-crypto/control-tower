@@ -1,5 +1,7 @@
 # Control Tower · Gudang Dingin Jawa Timur
 
+**[Live demo](https://control-tower-gudang-dingin.netlify.app)** · **[GitHub](https://github.com/aldysyahputra422-crypto/control-tower)**
+
 Proyek portofolio: pusat kendali untuk 4 gudang produk dingin milik **perusahaan fiktif** di Jawa Timur
 (Kejayan, Sidoarjo, Mojokerto, Surabaya) dengan 2 pabrik (Pandaan, Gresik).
 
@@ -36,25 +38,14 @@ Next.js (App Router) ── /  /checkin  /studi-kasus ────────�
 
 ## Menjalankan lokal
 
-Kebutuhan: macOS, Node 24 (nvm), [uv](https://docs.astral.sh/uv/), Postgres.app 17.
+Kebutuhan: Node 24, [uv](https://docs.astral.sh/uv/) (hanya untuk pipeline), PostgreSQL 16 atau 17.
 
-**Konvensi `.nosync` (repo di folder iCloud).** Folder berat tidak ikut sinkron: `web/node_modules → node_modules.nosync`,
-`web/.next → .next.nosync`, `pipeline/.venv → .venv.nosync` (symlink, di-gitignore). `npm install` menjalankan
-`web/scripts/nosync.sh` lewat `postinstall` dan memulihkan symlink otomatis. Untuk venv pada checkout baru:
-`cd pipeline && uv sync && mv .venv .venv.nosync && ln -s .venv.nosync .venv`.
-
-**1. Postgres (Postgres.app 17).** Homebrew `postgresql@16` gagal build di macOS 14, jadi dipakai binary Postgres.app
-(kompatibel dengan 16 dan Neon). Sekali saja:
+**1. Postgres.** Pakai instalasi Postgres 16/17 apa pun (paket OS, Homebrew, Postgres.app, atau container), lalu
+buat dua database:
 
 ```sh
-B=/Applications/Postgres.app/Contents/Versions/17/bin
-D="$HOME/Library/Application Support/Postgres/var-17"
-$B/initdb -D "$D" -U $(whoami) --auth=trust -E UTF8 --locale=en_US.UTF-8
-$B/pg_ctl -D "$D" -l "$D/server.log" -o "-p 5432" -w start
-$B/createdb control_tower && $B/createdb control_tower_test
+createdb control_tower && createdb control_tower_test
 ```
-
-Berikutnya: `$B/pg_ctl -D "$D" -l "$D/server.log" -w start` / `$B/pg_ctl -D "$D" stop` (tanpa login item).
 
 **2. Pipeline (opsional, seed sudah di-commit).** Taruh `DataCoSupplyChainDataset.csv` di `pipeline/data/raw/`
 (tidak di-commit; tanpa file ini pipeline memakai distribusi cadangan), lalu:
@@ -96,6 +87,16 @@ ENGINE_TYPE=baileys npm run dev   # wajib baileys; API di http://localhost:2785/
 Buat satu sesi, scan QR dari `GET /api/sessions/{id}/qr`, lalu isi `OPENWA_URL`, `OPENWA_API_KEY`,
 `OPENWA_SESSION_ID` (dan `PUBLIC_PORTAL_URL`) di `web/.env.local`. Bila salah satu dari tiga variabel OPENWA itu kosong, pesan hanya dipratinjau.
 Baileys adalah klien WhatsApp tidak resmi: pakai nomor cadangan.
+
+### Catatan lingkungan penulis
+
+Penulis memakai macOS 14 dengan Postgres.app 17 (Homebrew `postgresql@16` gagal build di sana):
+`B=/Applications/Postgres.app/Contents/Versions/17/bin`, `D="$HOME/Library/Application Support/Postgres/var-17"`,
+sekali `$B/initdb -D "$D" -U $(whoami) --auth=trust -E UTF8 --locale=en_US.UTF-8`, lalu
+`$B/pg_ctl -D "$D" -l "$D/server.log" -o "-p 5432" -w start` (hentikan dengan `$B/pg_ctl -D "$D" stop`).
+Bila repo berada di folder iCloud, `CT_NOSYNC=1 npm install` menjadikan `web/node_modules` dan `web/.next`
+symlink ke `*.nosync` (di-gitignore) lewat `web/scripts/nosync.sh`; tanpa `CT_NOSYNC=1` skrip itu tidak melakukan apa-apa.
+Untuk venv: `cd pipeline && uv sync && mv .venv .venv.nosync && ln -s .venv.nosync .venv`.
 
 ## Deploy (Netlify)
 

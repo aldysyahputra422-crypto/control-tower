@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { VIDEO_READY } from '../../src/lib/case-study-copy'
 
-test('studi kasus: VaR sama dengan kartu di dasbor, atribusi CC BY 4.0, poster video, tanpa error konsol', async ({ page }) => {
+test('studi kasus: VaR sama dengan kartu di dasbor, atribusi CC BY 4.0, video tersembunyi bila belum ada, tanpa error konsol', async ({ page }) => {
   const errors: string[] = []
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
   page.on('pageerror', (e) => errors.push(e.message))
@@ -39,11 +39,22 @@ test('studi kasus: VaR sama dengan kartu di dasbor, atribusi CC BY 4.0, poster v
   await expect(table.getByRole('row', { name: /Pola keterlambatan pengiriman/ })).toContainText('Asli (DataCo)')
   await expect(table.getByRole('row', { name: /Penolakan truk 30 hari/ })).toContainText('Simulasi')
 
-  // slot video mengikuti flag VIDEO_READY (uji unit menyamakannya dengan file public/demo-wa.mp4)
+  // bagian video mengikuti flag VIDEO_READY (uji unit menyamakannya dengan file public/demo-wa.mp4):
+  // tanpa video, seluruh bagian (judul juga) tidak dirender
+  const videoHeading = page.getByRole('heading', { level: 2, name: 'Video demo WhatsApp' })
   if (VIDEO_READY) {
     await expect(page.locator('video[src="/demo-wa.mp4"]')).toBeVisible()
+    await expect(videoHeading).toBeVisible()
   } else {
-    await expect(page.getByTestId('video-poster')).toContainText('Video demo WhatsApp menyusul')
+    await expect(videoHeading).toHaveCount(0)
+    await expect(page.locator('video')).toHaveCount(0)
+  }
+
+  // tautan file asumsi menunjuk cabang yang berisi kode, bukan main
+  const fileLinks = page.locator('a[href*="/blob/"]')
+  expect(await fileLinks.count()).toBeGreaterThan(0)
+  for (const href of await fileLinks.evaluateAll((as) => as.map((a) => a.getAttribute('href')))) {
+    expect(href).toMatch(/^https:\/\/github\.com\/aldysyahputra422-crypto\/control-tower\/blob\/feat\/control-tower\//)
   }
 
   // rail menandai halaman ini (desktop); halaman tidak menggulir mendatar

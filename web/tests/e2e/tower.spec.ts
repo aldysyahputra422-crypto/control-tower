@@ -17,6 +17,8 @@ test('halaman utama memuat semua kartu tanpa error konsol', async ({ page }) => 
   await expect(page.getByRole('img', { name: /Rute paling lambat/ })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Baca studi kasus (2 menit)' })).toHaveAttribute('href', '/studi-kasus')
   await expect(page.getByRole('link', { name: 'Coba portal sopir' })).toHaveAttribute('href', '/checkin')
+  await expect(page.getByRole('link', { name: 'Live demo' })).toHaveAttribute('href', 'https://control-tower-gudang-dingin.netlify.app')
+  await expect(page.getByRole('link', { name: 'GitHub', exact: true })).toHaveAttribute('href', 'https://github.com/aldysyahputra422-crypto/control-tower')
   await expect(page.getByTestId('truk-KJY')).toContainText('Penuh 2/2')
   // rail berlabel (§10.5): setiap tautan punya teks terlihat
   const rail = page.getByRole('navigation', { name: 'Navigasi utama' })

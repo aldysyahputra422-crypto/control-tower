@@ -3,13 +3,12 @@ import Link from 'next/link'
 import { connection } from 'next/server'
 import { Suspense, type ReactNode } from 'react'
 import { sql } from 'drizzle-orm'
-import { Play } from 'lucide-react'
 import { BigNumber } from '@/components/ui/BigNumber'
 import { Card } from '@/components/ui/Card'
 import { Rail } from '@/components/ui/Rail'
 import { caseStudyNumbers, type CaseStudyNumbers } from '@/lib/case-study'
 import {
-  APPROACH, ATTRIBUTION, CREDITS, HERO, IMPACT, LIMITS, LINKS, META, PROBLEM, PROVENANCE, REPO_URL, VIDEO, VIDEO_READY,
+  APPROACH, ATTRIBUTION, CREDITS, HERO, IMPACT, LIMITS, LINKS, META, PROBLEM, PROVENANCE, REPO_BRANCH, REPO_URL, VIDEO, VIDEO_READY,
 } from '@/lib/case-study-copy'
 import { db } from '@/lib/db/client'
 import { routes } from '@/lib/db/schema'
@@ -46,7 +45,7 @@ function Lead({ lead, body }: { lead: string; body: string }) {
 
 function RepoLink({ path: p, children }: { path?: string; children: ReactNode }) {
   if (!REPO_URL) return <span className="text-muted">{LINKS.repoPending}</span>
-  return <a className={link} href={p ? `${REPO_URL}/blob/main/${p}` : REPO_URL}>{children}</a>
+  return <a className={link} href={p ? `${REPO_URL}/blob/${REPO_BRANCH}/${p}` : REPO_URL}>{children}</a>
 }
 
 function Hero() {
@@ -196,24 +195,15 @@ function Attribution() {
   )
 }
 
-function Video({ available }: { available: boolean }) {
+/** Hanya dirender bila VIDEO_READY (file public/demo-wa.mp4 ada); tanpa video seluruh bagian disembunyikan. */
+function Video() {
   return (
     <section aria-labelledby="video-h">
       <h2 id="video-h" className="text-[16px] leading-6 font-medium text-ink">{VIDEO.heading}</h2>
-      {available ? (
-        <figure className="mt-3">
-          <video controls preload="metadata" src={VIDEO.src} className="aspect-video w-full rounded-card bg-ink" />
-          <figcaption className="mt-2 text-[13px] leading-5 text-ink-2">{VIDEO.caption}</figcaption>
-        </figure>
-      ) : (
-        <div data-testid="video-poster" className="mt-3 flex aspect-video w-full flex-col items-center justify-center gap-3 rounded-card bg-raised px-6 text-center shadow-[inset_0_0_0_1px_var(--color-hairline)]">
-          <span aria-hidden className="grid size-11 place-items-center rounded-full bg-card text-ink-2 shadow-[inset_0_0_0_1px_var(--color-hairline-strong)]">
-            <Play size={18} strokeWidth={1.5} />
-          </span>
-          <p className="text-[15px] leading-6 font-medium text-ink">{VIDEO.placeholderTitle}</p>
-          <p className="max-w-[360px] text-[13px] leading-5 text-ink-2">{VIDEO.placeholderBody}</p>
-        </div>
-      )}
+      <figure className="mt-3">
+        <video controls preload="metadata" src={VIDEO.src} className="aspect-video w-full rounded-card bg-ink" />
+        <figcaption className="mt-2 text-[13px] leading-5 text-ink-2">{VIDEO.caption}</figcaption>
+      </figure>
     </section>
   )
 }
@@ -260,9 +250,9 @@ async function CaseStudy() {
       <Approach />
       <Impact n={n} />
       <Provenance />
-      <div className="grid gap-8 border-t border-hairline-strong pt-8 md:grid-cols-2">
+      <div className={`border-t border-hairline-strong pt-8 ${VIDEO_READY ? 'grid gap-8 md:grid-cols-2' : ''}`}>
         <Attribution />
-        <Video available={VIDEO_READY} />
+        {VIDEO_READY && <Video />}
       </div>
       <Closing />
     </div>
