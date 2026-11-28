@@ -1,0 +1,10 @@
+# Base "web": build dan functions dijalankan dari web/. Seed CSV disalin ke web/seed/ oleh
+# `prebuild` (scripts/copy-seed.mjs) karena path di luar base ("../pipeline/...") tidak dijamin
+# ikut di-bundel; included_files relatif terhadap base.
+[build]
+  base = "web"
+  command = "npm run build"
+
+[functions]
+  directory = "netlify/functions"
+  included_files = ["seed/*.csv"]

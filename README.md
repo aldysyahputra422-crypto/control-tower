@@ -75,11 +75,13 @@ uv run jupyter nbconvert --execute --to notebook --inplace notebooks/analysis.ip
 cd web
 npm install
 cp .env.example .env.local        # isi DATABASE_URL dan DATABASE_URL_TEST
-npm run db:migrate && npm run db:seed   # tanggal seed digeser ke hari ini (WIB)
+npm run db:migrate && ALLOW_SEED_RESET=1 npm run db:seed   # tanggal seed digeser ke hari ini (WIB)
 npm test                          # unit + DB
 npm run e2e                       # Playwright; jangan bersamaan dengan npm test (DB uji sama)
 npm run dev                       # http://localhost:3000
 ```
+
+`db:seed` menghapus semua data, jadi menolak jalan kecuali `DEMO_MODE=true`, `ALLOW_SEED_RESET=1`, atau nama database berakhiran `_test`.
 
 `DEMO_MODE=true` menyalakan sandbox per pengunjung dan batas 20 percobaan booking per sesi.
 
@@ -94,6 +96,25 @@ ENGINE_TYPE=baileys npm run dev   # wajib baileys; API di http://localhost:2785/
 Buat satu sesi, scan QR dari `GET /api/sessions/{id}/qr`, lalu isi `OPENWA_URL`, `OPENWA_API_KEY`,
 `OPENWA_SESSION_ID` (dan `PUBLIC_PORTAL_URL`) di `web/.env.local`. Bila salah satu dari tiga variabel OPENWA itu kosong, pesan hanya dipratinjau.
 Baileys adalah klien WhatsApp tidak resmi: pakai nomor cadangan.
+
+## Deploy (Netlify)
+
+`netlify.toml` di root repo memakai `base = "web"` dan `npm run build`. Variabel lingkungan produksi
+(tanpa rahasia di repo; isi lewat dashboard Netlify):
+
+| Variabel | Nilai |
+|---|---|
+| `DATABASE_URL` | connection string Postgres produksi (Neon) |
+| `DEMO_MODE` | `true` (sandbox per pengunjung; juga izin untuk reset/seed) |
+| `PHOTO_STORE` | `blobs` (foto di Netlify Blobs) |
+| `PUBLIC_PORTAL_URL` | URL publik situs |
+| `OPENWA_URL`, `OPENWA_API_KEY`, `OPENWA_SESSION_ID` | dikosongkan online (pesan WhatsApp hanya dipratinjau) |
+
+Scheduled function `web/netlify/functions/daily-reset.mts` (`0 17 * * *` UTC = 00.00 WIB) memanggil
+`dailyReset(todayWIB())`: memuat ulang seed bergeser ke hari ini dan menghapus semua foto unggahan.
+CSV seed disalin ke `web/seed/` oleh skrip `prebuild` lalu dibundel lewat `functions.included_files = ["seed/*.csv"]`
+(path di luar base seperti `../pipeline/...` tidak dijamin ikut dibundel). Migrasi awal dan `db:seed` ke
+database produksi dijalankan manual sekali (`ALLOW_SEED_RESET=1` tidak perlu bila `DEMO_MODE=true`).
 
 ## Asal data dan atribusi
 

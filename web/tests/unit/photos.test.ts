@@ -50,3 +50,15 @@ describe('photoStore (filesystem)', () => {
     await expect(photoStore.get(key)).rejects.toThrow(/tidak valid/)
   })
 })
+
+describe('photoStore.clear (filesystem)', () => {
+  test('menghapus semua foto dan sidecar; folder belum ada tidak error', async () => {
+    await photoStore.clear() // folder belum ada
+    await photoStore.put('a.jpg', new Uint8Array([1]), 'image/jpeg')
+    await photoStore.put('b.png', new Uint8Array([2]), 'image/png')
+    await photoStore.clear()
+    expect(await photoStore.get('a.jpg')).toBeNull()
+    expect(await photoStore.get('b.png')).toBeNull()
+    expect(fs.readdirSync(process.env.PHOTO_DIR!)).toEqual([])
+  })
+})

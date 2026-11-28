@@ -2,6 +2,8 @@ import { config } from 'dotenv'
 config({ path: '.env.local', quiet: true })
 
 async function main() {
+  const { assertResetAllowed } = await import('../src/lib/demo/reset')
+  assertResetAllowed()
   const { loadSeed } = await import('../src/lib/db/seed')
   const { pool } = await import('../src/lib/db/client')
   const { todayWIB } = await import('../src/lib/domain/dates')

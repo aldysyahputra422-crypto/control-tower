@@ -5,6 +5,8 @@ export type StoredPhoto = { data: Uint8Array; contentType: string }
 export interface PhotoStore {
   put(key: string, data: Uint8Array, contentType: string): Promise<void>
   get(key: string): Promise<StoredPhoto | null>
+  /** Hapus semua foto di store aktif (reset demo harian). */
+  clear(): Promise<void>
 }
 
 const SAFE_KEY = /^[A-Za-z0-9._-]+$/
@@ -44,6 +46,17 @@ const fsStore: PhotoStore = {
       throw e
     }
   },
+  async clear() {
+    const dir = process.env.PHOTO_DIR || path.join(process.cwd(), '.data', 'photos')
+    let names: string[]
+    try {
+      names = await fs.readdir(dir)
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === 'ENOENT') return
+      throw e
+    }
+    await Promise.all(names.map((n) => fs.rm(path.join(dir, n), { recursive: true, force: true })))
+  },
 }
 
 /** Netlify Blobs: store 'photos', blob = byte, metadata.contentType. */
@@ -60,6 +73,13 @@ const blobStore: PhotoStore = {
     const contentType = typeof r.metadata?.contentType === 'string' ? r.metadata.contentType : 'application/octet-stream'
     return { data: new Uint8Array(r.data), contentType }
   },
+  async clear() {
+    const { getStore } = await import('@netlify/blobs')
+    const store = getStore('photos')
+    for await (const page of store.list({ paginate: true })) {
+      await Promise.all(page.blobs.map((b) => store.delete(b.key)))
+    }
+  },
 }
 
 /** Backend dipilih per panggilan: PHOTO_STORE=blobs → Netlify Blobs, selain itu filesystem. */
@@ -71,5 +91,8 @@ export const photoStore: PhotoStore = {
   async get(k) {
     assertSafeKey(k)
     return (process.env.PHOTO_STORE === 'blobs' ? blobStore : fsStore).get(k)
+  },
+  async clear() {
+    return (process.env.PHOTO_STORE === 'blobs' ? blobStore : fsStore).clear()
   },
 }

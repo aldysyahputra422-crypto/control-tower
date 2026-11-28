@@ -22,6 +22,9 @@
 # production
 /build
 
+# salinan seed CSV untuk bundel function (scripts/copy-seed.mjs)
+/seed
+
 # misc
 .DS_Store
 *.pem
