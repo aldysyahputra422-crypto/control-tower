@@ -69,6 +69,19 @@ export function LeadTimeBars({ data, targetHours }: { data: Point[]; targetHours
   const barW = Math.min(slot * 0.6, BAR_MAX_PCT)
   const pc = (x: number) => `${+x.toFixed(2)}%`
   const cxOf = (i: number) => slot * i + slot / 2
+  const labelY = (i: number) => Math.min(y(data[i].avgHours!), y(0) - 2) - 5
+
+  // Teks target (dua baris) di margin kanan. Posisi bawaan: di sekitar garis. Bila baris yang sama dengan label nilai
+  // hari terakhir (angka pertama yang dicari GM), teks target pindah ke atas atau bawah garis; label hari terakhir
+  // tidak pernah dibuang.
+  const ty = y(targetHours)
+  const clash = (rows: number[], ly: number) => rows.some((r) => Math.abs(r - ly) < 14)
+  const targetRows = (() => {
+    const cands = [[ty - 1, ty + 14], [ty - 16, ty - 1], [ty + 15, ty + 30]]
+    if (hi < 0) return cands[0]
+    const ly = labelY(hi)
+    return cands.find((c) => !clash(c, ly)) ?? cands[2]
+  })()
 
   const chart = (
     <svg width="100%" height={H} overflow="visible" className="block text-[14px] md:text-[13px]" aria-hidden>
@@ -103,8 +116,8 @@ export function LeadTimeBars({ data, targetHours }: { data: Point[]; targetHours
       {targetHours > 0 ? (
         <g>
           <line x1="0" x2="100%" y1={y(targetHours)} y2={y(targetHours)} className="stroke-ink" strokeOpacity={0.7} strokeWidth={1} strokeDasharray="3 4" />
-          <text x="100%" dx={8} y={y(targetHours) - 1} className="fill-ink">target</text>
-          <text x="100%" dx={8} y={y(targetHours) + 14} className="fill-ink tabular-nums">{formatDecimal1(targetHours)} jam</text>
+          <text x="100%" dx={8} y={targetRows[0]} className="fill-ink">target</text>
+          <text x="100%" dx={8} y={targetRows[1]} className="fill-ink tabular-nums">{formatDecimal1(targetHours)} jam</text>
         </g>
       ) : null}
 
@@ -113,9 +126,8 @@ export function LeadTimeBars({ data, targetHours }: { data: Point[]; targetHours
         const p = data[i]
         const cx = cxOf(i)
         const top = Math.min(y(p.avgHours!), y(0) - 2)
-        // tidak pernah di baris yang sama dengan garis/teks target: label yang jatuh di pita itu dibuang
-        // (batang hari terakhir tetap dikenali dari warna tinta penuh dan legenda)
-        if (targetHours > 0 && top - 5 > y(targetHours) - 13 && top - 5 < y(targetHours) + 28) return null
+        // label lain tidak di baris yang sama dengan teks target (dibuang); label hari terakhir selalu tampil
+        if (i !== hi && targetHours > 0 && clash(targetRows, top - 5)) return null
         const end = cx > 96
         // hari terakhir dengan slot kosong di kanannya: label mulai dari tepi kiri batang dan meluber ke slot kosong,
         // bukan ke batang tetangga
