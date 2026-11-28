@@ -5,7 +5,8 @@
  * Arah visual dari audit metode unslop oleh Damir Sokolovsky (@heydamir), CC BY 4.0
  * (https://creativecommons.org/licenses/by/4.0/). Lihat .superpowers/sdd/…/unslop/audit.md.
  *
- * Aturan: warna status HANYA di panel FEFO (rak umur simpan, stempel "hari lagi").
+ * Aturan: warna status hanya di panel FEFO (rak umur simpan, stempel "hari lagi") dan di batang grafik
+ * lead time yang melewati 1,5× target (selalu disertai angka/kata dan arsiran, bukan warna saja).
  * Lime hanya untuk tanda merek, filter terpilih, dan fokus/seleksi; tidak pernah pada data.
  */
 @theme {
