@@ -33,6 +33,7 @@ describe('loadSeed', () => {
       [t.temperatureReadings, 'temperature_readings.csv'], [t.cycleCounts, 'cycle_counts.csv'],
       [t.receipts, 'receipts.csv'], [t.shipments, 'shipments.csv'],
       [t.bookings, 'bookings.csv'], [t.rejections, 'rejections.csv'],
+      [t.defrostSchedules, 'defrost_schedules.csv'],
     ]
     for (const [table, file] of pairs) expect(await count(table), file).toBe(csvRowCount(file))
   })
@@ -64,6 +65,45 @@ describe('loadSeed', () => {
     await db.insert(t.attempts).values({ scope: 's1', day: '2026-12-05', count: 1 })
     await loadSeed(SEED, '2026-12-05')
     expect(await count(t.attempts)).toBe(0)
+  })
+
+  it('memuat lot produksi batch (tanggal tidak tergeser di kode lot) dan SJ kedatangan', async () => {
+    const [b] = await db.select().from(t.batches).where(eq(t.batches.id, 'B-0078'))
+    expect(b.lotCode).toBe('GRS-261016-YGS')
+    expect(b.factoryCode).toBe('GRS')
+    expect(b.sjCode).toBeNull() // diterima sebelum jendela shipments (arsip)
+    expect(b.expiryDate).toBe('2026-12-08') // 2026-11-30 + 8 hari
+    const lot = await db.select().from(t.batches).where(eq(t.batches.lotCode, b.lotCode))
+    expect(lot.map((x) => x.warehouseCode).sort()).toEqual(['KJY', 'MJK', 'SDA'])
+    // setiap sj_code batch menunjuk shipment yang tiba di gudang & dari pabrik yang sama
+    const r = await db.execute(sql`
+      select count(*)::int as n,
+             count(*) filter (where s.warehouse_code = b.warehouse_code and s.factory_code = b.factory_code
+               and (s.arrived_at at time zone 'Asia/Jakarta')::date = b.received_date)::int as ok
+      from batches b join shipments s on s.sj_code = b.sj_code`)
+    const { n, ok } = r.rows[0] as { n: number; ok: number }
+    expect(n).toBeGreaterThan(0)
+    expect(ok).toBe(n)
+  })
+
+  it('memuat jadwal defrost apa adanya (jam harian, tidak digeser)', async () => {
+    const rows = await db.select().from(t.defrostSchedules)
+      .where(and(eq(t.defrostSchedules.warehouseCode, 'KJY'), eq(t.defrostSchedules.zone, 'frozen')))
+    expect(rows.map((r) => r.startTime).sort()).toEqual(['03:30', '09:30', '14:00', '21:00'])
+    expect(rows.every((r) => r.minutes === 25)).toBe(true)
+  })
+
+  it('mengosongkan log saran & tahan lot sesi saat dimuat ulang; status & lot dibatasi', async () => {
+    await db.insert(t.adviceActions).values({ scope: 's1', adviceKey: 'defrost:KJY:frozen', status: 'dikerjakan', actor: 'Rina' })
+    await db.insert(t.lotHolds).values({ scope: 's1', lotCode: 'GRS-261016-YGS', actor: 'Rina' })
+    await expect(db.insert(t.adviceActions).values({ scope: 's1', adviceKey: 'x', status: 'batal', actor: 'Rina' }))
+      .rejects.toThrow()
+    await expect(db.insert(t.lotHolds).values({ scope: 's1', lotCode: 'GRS-261016-YGS', actor: 'Budi' }))
+      .rejects.toThrow()
+    await db.insert(t.lotHolds).values({ scope: 's2', lotCode: 'GRS-261016-YGS', actor: 'Budi' })
+    await loadSeed(SEED, '2026-12-05')
+    expect(await count(t.adviceActions)).toBe(0)
+    expect(await count(t.lotHolds)).toBe(0)
   })
 
   it('batas aplikasi: slot hanya 1 atau 2 dan unik per scope', async () => {

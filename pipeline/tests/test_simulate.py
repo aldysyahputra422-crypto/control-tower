@@ -14,6 +14,7 @@ RAW = Path(__file__).parents[1] / "data/raw/DataCoSupplyChainDataset.csv"
 TABLES = [
     "warehouses", "factories", "distances", "routes", "skus", "batches", "demand_daily",
     "temperature_readings", "cycle_counts", "receipts", "shipments", "bookings", "rejections", "meta",
+    "defrost_schedules",
 ]
 D = lambda n: (ANCHOR + timedelta(days=n)).isoformat()  # noqa: E731
 
@@ -317,3 +318,137 @@ def test_route_reliability_bands_fallback(tables):
 @pytest.mark.skipif(not RAW.exists(), reason="DataCo belum diunduh")
 def test_route_reliability_bands_real_dataco():
     assert_route_signal(build(ANCHOR, seed=42, dataco_path=RAW)["shipments"])
+
+
+# --- putaran masukan X: lot, surat jalan, defrost ----------------------------
+
+BASELINE = Path(__file__).parent / "fixtures" / "baseline_fallback.json"
+UNLOADING = [(8 * 60, 11 * 60), (13 * 60, 16 * 60)]
+DEFROST_PEAK_CAP = {"chilled": 7.6, "frozen": -18.3}
+
+
+def _sha(df: pd.DataFrame) -> str:
+    import hashlib
+
+    return hashlib.sha256(df.to_csv(index=False, lineterminator="\n").encode()).hexdigest()
+
+
+def _defrost_windows(tables) -> set[tuple[str, str, str]]:
+    """(gudang, zona, HH:MM) setiap pembacaan di dalam defrost + satu pembacaan pemulihan sesudahnya."""
+    out = set()
+    for r in tables["defrost_schedules"].itertuples():
+        h, m = map(int, r.start_time.split(":"))
+        for k in range(0, r.minutes + 10, 10):
+            t = (h * 60 + m + k) % (24 * 60)
+            out.add((r.warehouse_code, r.zone, f"{t // 60:02d}:{t % 60:02d}"))
+    return out
+
+
+def _flagship(tables) -> pd.Series:
+    from pipeline.simulate import FLAGSHIP_WAREHOUSE, MUTATION_SKU
+
+    b = tables["batches"]
+    g = b[(b.warehouse_code == FLAGSHIP_WAREHOUSE) & (b.sku_code == MUTATION_SKU) & ~b.damaged
+          & (b.expiry_date > ANCHOR.isoformat())]
+    return g.sort_values(["expiry_date", "id"]).iloc[0]
+
+
+def test_existing_tables_unchanged_vs_baseline(tables):
+    """Semua kolom lama tetap identik dengan seed sebelum putaran ini; suhu hanya berubah di jendela defrost."""
+    import json
+
+    base = json.loads(BASELINE.read_text())
+    for name, digest in base["tables"].items():
+        df = tables[name]
+        if name == "batches":
+            df = df[df.id.isin(base["batch_ids"])][base["batch_columns"]]
+        assert _sha(df) == digest, name
+    t = tables["temperature_readings"]
+    win = _defrost_windows(tables)
+    key = list(zip(t.warehouse_code, t.zone, t.ts.str[11:16]))
+    outside = t[[k not in win for k in key]]
+    assert _sha(outside) == base["temperature_outside_defrost"]
+
+
+def test_batch_lot_columns(tables):
+    from pipeline.network import FACTORIES
+
+    b = tables["batches"]
+    assert b.lot_code.notna().all() and b.factory_code.isin(list(FACTORIES)).all()
+    assert b.lot_code.str.fullmatch(r"(PDN|GRS)-\d{6}-[A-Z]{3}").all()
+    assert (b.lot_code.str[:3] == b.factory_code).all()
+    assert (b.lot_code.str[4:10] == pd.to_datetime(b.received_date).dt.strftime("%y%m%d")).all()
+    # satu lot = satu SKU, satu pabrik, satu tanggal produksi → satu tanggal kedaluwarsa
+    per_lot = b.groupby("lot_code").agg(sku=("sku_code", "nunique"), exp=("expiry_date", "nunique"))
+    assert (per_lot.sku == 1).all() and (per_lot.exp == 1).all()
+    # kode pendek SKU unik
+    assert b.groupby(b.lot_code.str[-3:]).sku_code.nunique().max() == 1
+    # lot tersebar: beberapa lot ada di ≥ 2 gudang
+    spread = b.groupby("lot_code").warehouse_code.nunique()
+    assert (spread >= 2).sum() >= 5, spread[spread >= 2]
+
+
+def test_flagship_lot_in_three_warehouses(tables):
+    from pipeline.simulate import MUTATION_SKU
+
+    f = _flagship(tables)
+    b = tables["batches"]
+    lot = b[b.lot_code == f.lot_code]
+    assert set(lot.warehouse_code) == {"SDA", "KJY", "MJK"}
+    assert (lot.sku_code == MUTATION_SKU).all() and (lot.expiry_date == f.expiry_date).all()
+    assert "SBY" not in set(lot.warehouse_code)  # tujuan mutasi tidak ikut mendapat stok lot ini
+
+
+@pytest.mark.skipif(not RAW.exists(), reason="DataCo belum diunduh")
+def test_flagship_is_b0078_with_real_dataco():
+    t = build(ANCHOR, seed=42, dataco_path=RAW)
+    f = _flagship(t)
+    assert f.id == "B-0078" and f.qty_cartons == 99 and f.expiry_date == "2026-11-30"
+
+
+def test_batch_sj_code_matches_arrived_shipment(tables):
+    b, s = tables["batches"], tables["shipments"]
+    arrived = s[s.arrived_at.notna()].set_index("sj_code")
+    with_sj = b[b.sj_code.notna()]
+    assert len(with_sj) >= 0.5 * (b.received_date >= D(-29)).sum()
+    for r in with_sj.itertuples():
+        sh = arrived.loc[r.sj_code]
+        assert sh.warehouse_code == r.warehouse_code and sh.factory_code == r.factory_code
+        assert sh.arrived_at[:10] == r.received_date
+    assert b[b.received_date < D(-29)].sj_code.isna().all()
+
+
+def test_defrost_schedule(tables):
+    d = tables["defrost_schedules"]
+    assert list(d.columns) == ["warehouse_code", "zone", "start_time", "minutes"]
+    per = d.groupby(["warehouse_code", "zone"]).agg(n=("start_time", "size"), m=("minutes", "unique"))
+    for (w, z), r in per.iterrows():
+        assert r.n == (4 if z == "frozen" else 2) and list(r.m) == [25 if z == "frozen" else 20], (w, z)
+    assert len(per) == 8
+    clashes = []
+    for r in d.itertuples():
+        h, m = map(int, r.start_time.split(":"))
+        s = h * 60 + m
+        if any(s < hi and s + r.minutes > lo for lo, hi in UNLOADING):
+            clashes.append((r.warehouse_code, r.zone, r.start_time))
+    assert sorted(clashes) == [("KJY", "frozen", "09:30"), ("KJY", "frozen", "14:00")]
+
+
+def test_defrost_bumps_within_target(tables):
+    t = tables["temperature_readings"]
+    win = _defrost_windows(tables)
+    hhmm = t.ts.str[11:16]
+    starts = {(r.warehouse_code, r.zone, r.start_time) for r in tables["defrost_schedules"].itertuples()}
+    is_start = pd.Series([k in starts for k in zip(t.warehouse_code, t.zone, hhmm)], index=t.index)
+    in_win = pd.Series([k in win for k in zip(t.warehouse_code, t.zone, hhmm)], index=t.index)
+    for zone, cap in DEFROST_PEAK_CAP.items():
+        z = t[(t.zone == zone) & in_win]
+        # pembacaan defrost yang bukan bagian penyimpangan/lonjakan lama tetap di dalam target
+        lim = 8.0 if zone == "chilled" else -18.0
+        assert (z[z.celsius <= lim].celsius <= cap).all()
+    # tonjolan terlihat: rata-rata suhu di jendela defrost lebih hangat dari luar jendela
+    for (w, zone), g in t.groupby(["warehouse_code", "zone"]):
+        inside = g[in_win.loc[g.index]].celsius.mean()
+        outside = g[~in_win.loc[g.index]].celsius.mean()
+        assert inside - outside >= 0.8, (w, zone, inside, outside)
+    assert is_start.sum() == 30 * len(starts)

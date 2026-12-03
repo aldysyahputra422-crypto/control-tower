@@ -38,7 +38,15 @@ export const batches = pgTable('batches', {
   skuCode: text('sku_code').notNull(), warehouseCode: text('warehouse_code').notNull(),
   qtyCartons: integer('qty_cartons').notNull(), expiryDate: d('expiry_date').notNull(),
   damaged: boolean('damaged').notNull(), receivedDate: d('received_date').notNull(),
-})
+  // Lot produksi `<pabrik>-<YYMMDD>-<kode SKU>`; satu lot bisa tersebar di beberapa gudang.
+  lotCode: text('lot_code').notNull(), factoryCode: text('factory_code').notNull(),
+  sjCode: text('sj_code'),
+}, (t) => [index('batches_lot_code_idx').on(t.lotCode)])
+
+export const defrostSchedules = pgTable('defrost_schedules', {
+  warehouseCode: text('warehouse_code').notNull(), zone: text('zone').notNull(),
+  startTime: text('start_time').notNull(), minutes: integer('minutes').notNull(),
+}, (t) => [primaryKey({ columns: [t.warehouseCode, t.zone, t.startTime] })])
 
 export const demandDaily = pgTable('demand_daily', {
   date: d('date').notNull(), warehouseCode: text('warehouse_code').notNull(),
@@ -92,6 +100,21 @@ export const rejections = pgTable('rejections', {
   plate: text('plate').notNull(), driverName: text('driver_name').notNull(),
   reason: text('reason').notNull(), createdAt: ts('created_at').notNull().defaultNow(),
 })
+
+export const adviceActions = pgTable('advice_actions', {
+  id: uuid('id').primaryKey().defaultRandom(), scope: text('scope').notNull(),
+  adviceKey: text('advice_key').notNull(), status: text('status').notNull(),
+  actor: text('actor').notNull(), createdAt: ts('created_at').notNull().defaultNow(),
+}, (t) => [
+  check('advice_actions_status_check', sql`${t.status} in ('dikerjakan', 'selesai')`),
+  index('advice_actions_scope_key_idx').on(t.scope, t.adviceKey),
+])
+
+export const lotHolds = pgTable('lot_holds', {
+  id: uuid('id').primaryKey().defaultRandom(), scope: text('scope').notNull(),
+  lotCode: text('lot_code').notNull(), actor: text('actor').notNull(),
+  createdAt: ts('created_at').notNull().defaultNow(),
+}, (t) => [unique('lot_holds_scope_lot_uq').on(t.scope, t.lotCode)])
 
 export const attempts = pgTable('attempts', {
   scope: text('scope').notNull(), day: d('day').notNull(), count: integer('count').notNull().default(0),

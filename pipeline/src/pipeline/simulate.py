@@ -42,6 +42,23 @@ Keputusan implementer (yang tidak ditetapkan brief):
   sudah terbooking hari itu; `created_at` jatuh setelah booking terakhir hari itu dan sebelum 07.00.
   `created_at` booking: 06.00–21.59, 1–5 hari sebelum tanggal bongkar dan selalu sebelum hari anchor.
 - Receipt = satu per shipment yang tiba; rusak ±0,6 %, retur ±0,4 % dari qty diterima.
+- Lot produksi: tanggal produksi = `received_date` (= expiry − umur simpan), jadi satu lot = SKU + pabrik +
+  tanggal produksi dan selalu punya satu tanggal kedaluwarsa. Batch di gudang berbeda dengan SKU & tanggal
+  kedaluwarsa sama otomatis satu lot (tersebar). Pabrik lot dipilih dari pabrik yang truknya memang tiba di
+  gudang-gudang itu pada tanggal terima (bila ada), kalau tidak acak berbobot `FACTORY_WEIGHT`. `sj_code`
+  = SJ truk dari pabrik lot yang tiba di gudang itu pada tanggal terima; kosong bila tidak ada (arsip
+  sebelum jendela shipments). Kode lot `<pabrik>-<YYMMDD>-<kode pendek SKU>`, kode pendek = huruf ke-1, 3,
+  5 kode SKU (YOG-STR-200 → YGS).
+- Lot unggulan demo: batch yoghurt stroberi SDA yang paling cepat kedaluwarsa (B-0078, sumber saran mutasi
+  SDA → SBY). Tidak ada gudang lain yang kebetulan punya tanggal kedaluwarsa sama, jadi dua batch kecil
+  lot yang sama ditambahkan di KJY dan MJK dengan ID lanjutan (`B-0240`, `B-0241`, di luar urutan
+  gudang → SKU). Jumlahnya ≤ separuh permintaan sampai kedaluwarsa (tak memicu saran mutasi baru) dan SBY
+  (tujuan mutasi) sengaja tidak ikut. Batch lama (ID, qty, tanggal) tidak berubah.
+- Defrost: `DEFROST_SCHEDULE` (frozen 4×25 menit, chilled 2×20 menit sehari). Satu-satunya bentrok dengan
+  jam bongkar (08–11, 13–16) disengaja: KJY frozen 09.30 dan 14.00. Setiap hari pembacaan di jendela
+  defrost (+ satu pembacaan pemulihan) dinaikkan sedikit, dibatasi ≤ −18,3 °C (frozen) / ≤ 7,6 °C
+  (chilled); pembacaan yang sudah di luar target (lonjakan pintu, penyimpangan) tidak disentuh, sehingga
+  hasil deteksi penyimpangan tetap sama. Komponen ini memakai RNG sendiri, angka lain tidak bergeser.
 """
 
 from __future__ import annotations
@@ -98,6 +115,25 @@ KJY_NEXT_WEEK = [2, 1, 1, 2, 2, 2, 2]  # anchor+1 … +7 → 86 % terisi (Adviso
 ACCURACY_TARGET = {"KJY": 0.992, "SDA": 0.976, "MJK": 0.985, "SBY": 0.990}
 FEFO_SHARE = {"kuning": 0.25, "merah": 0.15, "hitam": 0.05}  # sisanya hijau
 MUTATION_SKU = "YOG-STR-200"
+FLAGSHIP_WAREHOUSE = "SDA"  # batch lot unggulan (sumber saran mutasi)
+FLAGSHIP_SPREAD = ("KJY", "MJK")  # gudang lain yang ikut menerima lot unggulan (bukan SBY = tujuan mutasi)
+
+UNLOADING_WINDOWS = [(time(8, 0), time(11, 0)), (time(13, 0), time(16, 0))]
+DEFROST_MINUTES = {"frozen": 25, "chilled": 20}
+DEFROST_SCHEDULE = {  # (gudang, zona) -> jam mulai; KJY frozen 09.30 & 14.00 sengaja bentrok jam bongkar
+    ("KJY", "chilled"): ["05:00", "17:00"],
+    ("KJY", "frozen"): ["03:30", "09:30", "14:00", "21:00"],
+    ("SDA", "chilled"): ["04:30", "16:30"],
+    ("SDA", "frozen"): ["00:00", "06:00", "11:30", "18:00"],
+    ("MJK", "chilled"): ["05:30", "17:30"],
+    ("MJK", "frozen"): ["02:00", "07:00", "12:00", "19:00"],
+    ("SBY", "chilled"): ["04:00", "16:30"],
+    ("SBY", "frozen"): ["05:00", "11:30", "17:00", "23:00"],
+}
+DEFROST_RISE = {"chilled": 2.0, "frozen": 2.4}  # kenaikan puncak (°C) sebelum dibatasi
+DEFROST_PEAK_CAP = {"chilled": 7.6, "frozen": -18.3}
+DEFROST_SHAPE = [0.55, 1.0, 0.85]  # fraksi kenaikan per pembacaan 10 menit selama defrost
+DEFROST_RECOVERY = 0.4  # pembacaan sesudah defrost selesai
 
 FIRST_NAMES = [
     "Agus", "Bambang", "Budi", "Dedi", "Didik", "Dwi", "Eko", "Fajar", "Hadi", "Hendra", "Heru",
@@ -365,6 +401,100 @@ def _temperatures(anchor: date, seed: int) -> pd.DataFrame:
     return pd.concat(frames, ignore_index=True)
 
 
+def _defrost_schedules() -> pd.DataFrame:
+    rows = [
+        {"warehouse_code": w, "zone": z, "start_time": hhmm, "minutes": DEFROST_MINUTES[z]}
+        for w in WH
+        for z in ("chilled", "frozen")
+        for hhmm in DEFROST_SCHEDULE[w, z]
+    ]
+    return pd.DataFrame(rows)
+
+
+def _defrost_bumps(temps: pd.DataFrame, schedule: pd.DataFrame, seed: int) -> pd.DataFrame:
+    """Tonjolan kecil di setiap jendela defrost; tetap di dalam target, pembacaan di luar target tak disentuh."""
+    rng = _rng(seed, 10)
+    temps = temps.copy()
+    per_day = 24 * 60 // READING_STEP_MIN
+    for w in WH:
+        for zone in ("chilled", "frozen"):
+            mask = (temps.warehouse_code == w) & (temps.zone == zone)
+            idx = temps.index[mask]
+            vals = temps.loc[idx, "celsius"].to_numpy(dtype=float).copy()
+            lim = 8.0 if zone == "chilled" else -18.0
+            cap = DEFROST_PEAK_CAP[zone]
+            sched = schedule[(schedule.warehouse_code == w) & (schedule.zone == zone)]
+            for r in sched.itertuples():
+                h, m = map(int, r.start_time.split(":"))
+                first = (h * 60 + m) // READING_STEP_MIN
+                n_in = -(-r.minutes // READING_STEP_MIN)
+                shape = DEFROST_SHAPE[:n_in] + [DEFROST_RECOVERY]
+                for day in range(len(vals) // per_day):
+                    rise = DEFROST_RISE[zone] * rng.uniform(0.85, 1.1)
+                    for k, frac in enumerate(shape):
+                        i = day * per_day + first + k
+                        if i >= len(vals) or vals[i] > lim or (zone == "chilled" and vals[i] < 2.0):
+                            continue  # di luar target: lonjakan pintu / penyimpangan tetap apa adanya
+                        vals[i] = min(cap, max(vals[i], vals[i] + rise * frac))
+            temps.loc[idx, "celsius"] = np.round(vals, 1)
+    return temps
+
+
+# --- lot produksi & surat jalan -------------------------------------------------
+
+def _sku_short(code: str) -> str:
+    return code[0] + code[2] + code[4]
+
+
+def _lots(anchor: date, seed: int, batches: pd.DataFrame, shipments: pd.DataFrame, avg: dict) -> pd.DataFrame:
+    rng = _rng(seed, 11)
+    b = batches.copy()
+
+    # lot unggulan: tambah batch kecil di gudang lain dengan lot (SKU + tanggal produksi) yang sama
+    g = b[(b.warehouse_code == FLAGSHIP_WAREHOUSE) & (b.sku_code == MUTATION_SKU) & ~b.damaged
+          & (b.expiry_date > anchor.isoformat())].sort_values(["expiry_date", "id"])
+    if len(g):
+        f = g.iloc[0]
+        left = (date.fromisoformat(f.expiry_date) - anchor).days
+        n = len(b)
+        extra = []
+        for k, w in enumerate(FLAGSHIP_SPREAD):
+            qty = max(4, int(avg[w, MUTATION_SKU] * left * 0.5))
+            extra.append({"id": f"B-{n + k + 1:04d}", "sku_code": MUTATION_SKU, "warehouse_code": w,
+                          "qty_cartons": qty, "expiry_date": f.expiry_date, "damaged": False,
+                          "received_date": f.received_date})
+        b = pd.concat([b, pd.DataFrame(extra)], ignore_index=True)
+
+    arrived = shipments[shipments.arrived_at.notna()]
+    trucks: dict[tuple[str, str, str], list[str]] = {}  # (gudang, pabrik, tanggal tiba) -> [SJ]
+    for s in arrived.itertuples():
+        trucks.setdefault((s.warehouse_code, s.factory_code, s.arrived_at[:10]), []).append(s.sj_code)
+
+    factory, sj = {}, {}
+    groups = b.groupby(["sku_code", "received_date"], sort=True)
+    for (sku, received), grp in groups:
+        whs = sorted(set(grp.warehouse_code), key=WH.index)
+        hits = {f: sum((w, f, received) in trucks for w in whs) for f in FAC}
+        best = max(hits.values())
+        if best > 0:
+            cands = [f for f in FAC if hits[f] == best]
+            fac = cands[int(rng.integers(len(cands)))]
+        else:
+            p_pdn = float(np.mean([FACTORY_WEIGHT[w] for w in whs]))
+            fac = "PDN" if rng.random() < p_pdn else "GRS"
+        for i, row in grp.iterrows():
+            factory[i] = fac
+            opts = trucks.get((row.warehouse_code, fac, received), [])
+            sj[i] = opts[int(rng.integers(len(opts)))] if opts else None
+    b["factory_code"] = b.index.map(factory)
+    b["lot_code"] = [
+        f"{f}-{date.fromisoformat(r):%y%m%d}-{_sku_short(s)}"
+        for f, r, s in zip(b.factory_code, b.received_date, b.sku_code)
+    ]
+    b["sj_code"] = b.index.map(sj)
+    return b
+
+
 # --- cycle count ---------------------------------------------------------------
 
 def _cycle_counts(anchor: date, seed: int, avg: dict) -> pd.DataFrame:
@@ -594,11 +724,13 @@ def build(anchor: date, seed: int = 42, dataco_path: Path | None = None) -> dict
     ratios, season, dataco_used = _profiles(dataco_path, seed)
     tables = _static_tables()
     demand, avg = _demand(anchor, seed, season)
-    tables["batches"] = _batches(anchor, seed, avg)
+    batches = _batches(anchor, seed, avg)
     tables["demand_daily"] = demand
-    tables["temperature_readings"] = _temperatures(anchor, seed)
+    tables["defrost_schedules"] = _defrost_schedules()
+    tables["temperature_readings"] = _defrost_bumps(_temperatures(anchor, seed), tables["defrost_schedules"], seed)
     tables["cycle_counts"] = _cycle_counts(anchor, seed, avg)
     bookings, shipments, rejections = _bookings_shipments(anchor, seed, ratios, tables["routes"])
+    tables["batches"] = _lots(anchor, seed, batches, shipments, avg)
     tables["receipts"] = _receipts(seed, shipments)
     tables["shipments"] = shipments
     tables["bookings"] = bookings

@@ -58,13 +58,16 @@ sehingga harus dihitung ulang setelah digeser.
 
 | kolom | tipe | arti |
 |---|---|---|
-| `id` | text pk | `B-0001…`, urut gudang → SKU → kedaluwarsa |
+| `id` | text pk | `B-0001…`, urut gudang → SKU → kedaluwarsa; dua batch terakhir = lot unggulan di KJY & MJK |
 | `sku_code` | text | SKU |
 | `warehouse_code` | text | Gudang penyimpan |
 | `qty_cartons` | int | Stok saat ini (karton) |
 | `expiry_date` | date | Tanggal kedaluwarsa; FEFO = expiry_date − hari ini |
 | `damaged` | bool | Ditandai rusak → status hitam apa pun tanggalnya |
-| `received_date` | date | Tanggal masuk gudang (= expiry_date − shelf_life_days) |
+| `received_date` | date | Tanggal masuk gudang (= expiry_date − shelf_life_days = tanggal produksi lot) |
+| `lot_code` | text | Lot produksi `<pabrik>-<YYMMDD produksi>-<kode pendek SKU>`, mis. `GRS-261016-YGS`; satu lot bisa ada di beberapa gudang |
+| `factory_code` | text | Pabrik pembuat lot |
+| `sj_code` | text null | SJ kedatangan (FK shipments.sj_code) bila tiba dalam jendela shipments; kosong = arsip |
 
 ## `demand_daily.csv`
 
@@ -82,7 +85,16 @@ sehingga harus dihitung ulang setelah digeser.
 | `warehouse_code` | text | Gudang |
 | `zone` | text | `chilled` / `frozen` |
 | `ts` | timestamptz | Waktu baca tiap 10 menit, ISO +07:00, sampai anchor 23:50 (saring `ts <= now`). Demo: MJK frozen di luar target anchor−1 22:00 – anchor 00:40, sehingga sepanjang hari anchor statusnya menyimpang / sempat menyimpang |
-| `celsius` | numeric | Suhu (°C, 1 desimal) |
+| `celsius` | numeric | Suhu (°C, 1 desimal); tonjolan kecil saat defrost tetap di dalam target |
+
+## `defrost_schedules.csv`
+
+| kolom | tipe | arti |
+|---|---|---|
+| `warehouse_code` | text | Gudang |
+| `zone` | text | `chilled` / `frozen` |
+| `start_time` | text | Jam mulai defrost harian `HH:MM` (WIB, tidak digeser) |
+| `minutes` | int | Lama defrost (frozen 25, chilled 20); jam bongkar = 08–11 & 13–16 |
 
 ## `cycle_counts.csv`
 

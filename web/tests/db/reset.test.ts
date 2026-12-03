@@ -43,11 +43,15 @@ describe('dailyReset', () => {
       { scope: 's1', today: '2026-11-27' })
     expect(r.result).toBe('accepted')
     await photoStore.put('truck.jpg', new Uint8Array([1, 2, 3]), 'image/jpeg')
+    await db.insert(t.adviceActions).values({ scope: 's1', adviceKey: 'mutasi:B-0078:SDA>SBY', status: 'dikerjakan', actor: 'Rina' })
+    await db.insert(t.lotHolds).values({ scope: 's1', lotCode: 'GRS-261016-YGS', actor: 'Rina' })
     expect((await db.select().from(t.bookings).where(eq(t.bookings.scope, 's1'))).length).toBe(1)
 
     await dailyReset('2026-11-28', { seedDir: SEED })
 
     expect(await db.select().from(t.bookings).where(eq(t.bookings.scope, 's1'))).toHaveLength(0)
+    expect(await db.select().from(t.adviceActions).where(eq(t.adviceActions.scope, 's1'))).toHaveLength(0)
+    expect(await db.select().from(t.lotHolds).where(eq(t.lotHolds.scope, 's1'))).toHaveLength(0)
     const kjy = await db.select().from(t.bookings)
       .where(and(eq(t.bookings.date, '2026-11-28'), eq(t.bookings.warehouseCode, 'KJY')))
     expect(kjy).toHaveLength(2)

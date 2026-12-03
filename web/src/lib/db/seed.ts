@@ -14,6 +14,8 @@ const TABLES: { table: string; file: string; shift: Record<string, Kind> }[] = [
   { table: 'skus', file: 'skus.csv', shift: {} },
   { table: 'batches', file: 'batches.csv', shift: { expiry_date: 'date', received_date: 'date' } },
   { table: 'demand_daily', file: 'demand_daily.csv', shift: { date: 'date' } },
+  // start_time = jam harian 'HH:MM' (WIB), tidak bergantung tanggal → tidak digeser.
+  { table: 'defrost_schedules', file: 'defrost_schedules.csv', shift: {} },
   { table: 'temperature_readings', file: 'temperature_readings.csv', shift: { ts: 'ts' } },
   { table: 'cycle_counts', file: 'cycle_counts.csv', shift: { count_date: 'date' } },
   { table: 'receipts', file: 'receipts.csv', shift: { receipt_date: 'date' } },
@@ -25,7 +27,8 @@ const TABLES: { table: string; file: string; shift: Record<string, Kind> }[] = [
   { table: 'bookings', file: 'bookings.csv', shift: { date: 'date', created_at: 'ts' } },
   { table: 'rejections', file: 'rejections.csv', shift: { date: 'date', created_at: 'ts' } },
 ]
-const APP_ONLY_TABLES = ['attempts']
+// Tabel milik sesi pengunjung (scope = cookie ct_sid): dikosongkan setiap seed/reset harian.
+const APP_ONLY_TABLES = ['attempts', 'advice_actions', 'lot_holds']
 const MAX_PARAMS = 30_000
 
 function dayDiff(a: string, b: string): number {
