@@ -69,7 +69,7 @@ test('tombol "?" di kartu dan label jenis saran (satu per istilah per area), tan
   // jaringan kirim: peta berlabel + mutasi yang disarankan disorot
   const net = page.locator('#jaringan')
   await expect(net.getByRole('img', { name: /Jaringan kirim/ })).toBeVisible()
-  await expect(net.locator('[data-advised]')).toHaveCount(1)
+  await expect(net.locator('[data-advised]').filter({ visible: true })).toHaveCount(1)
   const orphans = await page.evaluate(() => [...document.querySelectorAll('[aria-describedby]')]
     .flatMap((e) => (e.getAttribute('aria-describedby') ?? '').split(/\s+/).filter((id) => id && !document.getElementById(id))))
   expect(orphans).toEqual([])

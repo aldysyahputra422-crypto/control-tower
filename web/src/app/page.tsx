@@ -152,7 +152,7 @@ function Dashboard({ d, demo }: { d: TowerData; demo: boolean }) {
         <div id="jaringan" className="mt-5 scroll-mt-4 border-t border-hairline pt-4">
           <PanelHead
             as="h3" title="Jaringan kirim"
-            hint="Dari pabrik mana ke gudang mana, dan jalur mutasi antargudang. Posisi kota disederhanakan."
+            hint="Dari pabrik mana ke gudang mana, dan mutasi yang sedang disarankan. Posisi kota disederhanakan."
           />
           <div className="mt-3">
             <ShippingNetwork network={d.network} />
@@ -263,24 +263,4 @@ function TowerSkeleton() {
 export default function ControlTowerPage({ searchParams }: { searchParams: SP }) {
   // Judul di luar Suspense: masuk shell statis, tampil sebelum data (LCP lebih awal). Tur tanpa UI, juga di luar Suspense.
   return (
-    <div className="mx-auto w-full max-w-[1680px] px-3 pb-6 md:px-4">
-      <ProjectStrip />
-      <div className="flex min-h-[calc(100dvh-3.5rem)]">
-        <Rail />
-        <main className="min-w-0 flex-1 px-1 py-4 md:py-6 md:pr-3 md:pl-5">
-          <Header>
-            <Suspense fallback={<FiltersSkeleton />}>
-              <TowerFilters searchParams={searchParams} />
-            </Suspense>
-          </Header>
-          <div className="mt-6">
-            <Suspense fallback={<TowerSkeleton />}>
-              <Tower searchParams={searchParams} />
-            </Suspense>
-          </div>
-        </main>
-      </div>
-      <GuidedTour />
-    </div>
-  )
-}
+    <div className="mx-auto w-full max-w-[16
