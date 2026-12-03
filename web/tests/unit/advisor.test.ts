@@ -1,16 +1,17 @@
 import { describe, expect, test } from 'vitest'
-import { buildAdvice, type AdvisorInput } from '@/lib/domain/advisor'
+import { buildAdvice, placeLabel, transferHours, type AdvisorInput } from '@/lib/domain/advisor'
 import { addDays, formatTanggal } from '@/lib/domain/dates'
 
 const TODAY = '2026-12-01'
+const KJY_SBY = 'Gudang Kejayan (Pasuruan) → Gudang Surabaya (Surabaya) · ±62 km · ±2 jam'
 const KM: Record<string, number> = {
   'KJY|SDA': 45, 'KJY|MJK': 65, 'KJY|SBY': 62, 'SDA|MJK': 40, 'SDA|SBY': 25, 'MJK|SBY': 50,
 }
 const km = (a: string, b: string) => (a === b ? 0 : (KM[`${a}|${b}`] ?? KM[`${b}|${a}`]))
 
 const WAREHOUSES = [
-  { code: 'KJY', name: 'Kejayan' }, { code: 'SDA', name: 'Sidoarjo' },
-  { code: 'MJK', name: 'Mojokerto' }, { code: 'SBY', name: 'Surabaya' },
+  { code: 'KJY', name: 'Kejayan', city: 'Pasuruan' }, { code: 'SDA', name: 'Sidoarjo', city: 'Sidoarjo' },
+  { code: 'MJK', name: 'Mojokerto', city: 'Mojokerto' }, { code: 'SBY', name: 'Surabaya', city: 'Surabaya' },
 ]
 
 function empty(overrides: Partial<AdvisorInput> = {}): AdvisorInput {
@@ -44,7 +45,8 @@ describe('advisor: mutasi', () => {
     const a = buildAdvice(fixtureMutasi())
     expect(a[0]).toMatchObject({
       kind: 'mutasi', warehouseCode: 'KJY',
-      title: 'Pindahkan 130 karton Yoghurt Stroberi 200 ml (batch B-0412) dari Kejayan ke Surabaya (± 62 km)',
+      title: 'Pindahkan 130 karton Yoghurt Stroberi 200 ml (batch B-0412) ke Gudang Surabaya',
+      path: KJY_SBY,
       reason: 'Sisa umur 18 hari; di Kejayan baru habis dalam 60 hari.',
       impactRp: 130 * 150_000 - 130 * 62 * 120,
     })
@@ -69,7 +71,8 @@ describe('advisor: mutasi', () => {
     expect(a).toHaveLength(1)
     expect(a[0]).toMatchObject({
       kind: 'mutasi',
-      title: 'Pindahkan 50 karton Yoghurt Stroberi 200 ml (batch B-2) dari Kejayan ke Surabaya (± 62 km)',
+      title: 'Pindahkan 50 karton Yoghurt Stroberi 200 ml (batch B-2) ke Gudang Surabaya',
+      path: KJY_SBY,
       reason: 'Sisa umur 18 hari; di Kejayan baru habis dalam 28 hari.',
       impactRp: 50 * 150_000 - 50 * 62 * 120,
     })
@@ -88,7 +91,8 @@ describe('advisor: mutasi', () => {
       ],
     }))
     expect(a[0]).toMatchObject({
-      title: 'Pindahkan 130 karton Yoghurt Stroberi 200 ml (batch B-0412) dari Kejayan ke Surabaya (± 62 km)',
+      title: 'Pindahkan 130 karton Yoghurt Stroberi 200 ml (batch B-0412) ke Gudang Surabaya',
+      path: KJY_SBY,
       reason: 'Sisa umur 18 hari; di Kejayan baru habis dalam 60 hari.',
     })
   })
@@ -105,7 +109,8 @@ describe('advisor: mutasi', () => {
     }))
     expect(a).toHaveLength(1)
     expect(a[0]).toMatchObject({
-      title: 'Pindahkan 130 karton Yoghurt Stroberi 200 ml (batch B-0412) dari Kejayan ke Surabaya (± 62 km)',
+      title: 'Pindahkan 130 karton Yoghurt Stroberi 200 ml (batch B-0412) ke Gudang Surabaya',
+      path: KJY_SBY,
       reason: 'Sisa umur 18 hari; di Kejayan baru habis dalam 60 hari.',
       impactRp: 130 * 150_000 - 130 * 62 * 120,
     })
@@ -142,7 +147,8 @@ describe('advisor: mutasi', () => {
     }))
     const m = a.filter((x) => x.kind === 'mutasi')
     expect(m).toHaveLength(1)
-    expect(m[0].title).toContain('ke Sidoarjo (± 45 km)') // 45 km < 62 km
+    expect(m[0].title).toContain('ke Gudang Sidoarjo')
+    expect(m[0].path).toBe('Gudang Kejayan (Pasuruan) → Gudang Sidoarjo (Sidoarjo) · ±45 km · ±1 jam') // 45 km < 62 km
   })
 
   test('dua batch satu SKU di X, Y kurang 58 karton → total saran ≤ 58, dampak tidak dihitung ganda', () => {
@@ -190,7 +196,9 @@ describe('advisor: mutasi', () => {
     }))
     const m = a.filter((x) => x.kind === 'mutasi')
     expect(m).toHaveLength(1)
-    expect(m[0].title).toBe('Pindahkan 58 karton Yoghurt Stroberi 200 ml (batch S-1) dari Sidoarjo ke Surabaya (± 25 km)')
+    expect(m[0].title).toBe('Pindahkan 58 karton Yoghurt Stroberi 200 ml (batch S-1) ke Gudang Surabaya')
+    expect(m[0].path).toBe('Gudang Sidoarjo (Sidoarjo) → Gudang Surabaya (Surabaya) · ±25 km · ±1 jam')
+    expect(m[0].toWarehouseCode).toBe('SBY')
   })
 
   test('Y dengan cover ≥ 7 hari tidak dipilih', () => {
@@ -235,14 +243,14 @@ describe('advisor: urutan dan batas', () => {
         { warehouseCode: 'SDA', zone: 'frozen', status: 'menyimpang', batchValueRp: 1_000_000 },
         { warehouseCode: 'KJY', zone: 'frozen', status: 'menyimpang', batchValueRp: 1_000_000 },
       ],
-      routes: [{ routeId: 'r1', label: 'A → B', avgHours: 13, targetHours: 10, trips30d: 10, warehouseCode: 'KJY' }],
+      routes: [{ routeId: 'r1', label: 'A → B', avgHours: 13, targetHours: 10, trips30d: 10, warehouseCode: 'KJY', factoryName: 'Pabrik Gresik' }],
     }))
     // rute: 3 jam × 10 × 85.000 = 2.550.000 ; suhu 1.000.000 ×2
     expect(a.map((x) => x.kind)).toEqual(['rute', 'suhu', 'suhu'])
     expect(a[1].title < a[2].title).toBe(true)
     const tie = buildAdvice(empty({
       zones: [{ warehouseCode: 'KJY', zone: 'frozen', status: 'menyimpang', batchValueRp: 2_550_000 }],
-      routes: [{ routeId: 'r1', label: 'A → B', avgHours: 13, targetHours: 10, trips30d: 10, warehouseCode: 'KJY' }],
+      routes: [{ routeId: 'r1', label: 'A → B', avgHours: 13, targetHours: 10, trips30d: 10, warehouseCode: 'KJY', factoryName: 'Pabrik Gresik' }],
     }))
     expect(tie.map((x) => x.kind)).toEqual(['suhu', 'rute'])
   })
@@ -252,14 +260,14 @@ describe('advisor: rute', () => {
   test('rute > 20% lebih lambat', () => {
     const a = buildAdvice(empty({
       routes: [
-        { routeId: 'r1', label: 'Kejayan → Surabaya', avgHours: 6, targetHours: 4, trips30d: 20, warehouseCode: 'KJY' },
-        { routeId: 'r2', label: 'Kejayan → Sidoarjo', avgHours: 4.2, targetHours: 4, trips30d: 30, warehouseCode: 'KJY' }, // 5%
+        { routeId: 'r1', label: 'x', avgHours: 6, targetHours: 4, trips30d: 20, warehouseCode: 'KJY', factoryName: 'Pabrik Gresik', factoryCity: 'Gresik' },
+        { routeId: 'r2', label: 'y', avgHours: 4.2, targetHours: 4, trips30d: 30, warehouseCode: 'SDA', factoryName: 'Pabrik Pandaan', factoryCity: 'Pasuruan' }, // 5%
       ],
     }))
     expect(a).toHaveLength(1)
     expect(a[0]).toMatchObject({
       kind: 'rute', warehouseCode: 'KJY',
-      title: 'Rute Kejayan → Surabaya rata-rata 50% lebih lambat dari target',
+      title: 'Rute Pabrik Gresik (Gresik) → Gudang Kejayan (Pasuruan) rata-rata 50% lebih lambat dari target',
       reason: 'Rata-rata 6 jam vs target 4 jam, 20 perjalanan dalam 30 hari.',
       impactRp: Math.round(2 * 20 * 85_000),
     })
@@ -338,5 +346,22 @@ describe('advisor: akurasi', () => {
       reason: 'Akurasi stok 97,5% (di bawah 98%).',
       impactRp: 5 * 150_000,
     }])
+  })
+})
+
+describe('advisor: jalur dan waktu tempuh', () => {
+  test('waktu mutasi = jarak ÷ 40 km/jam, dibulatkan, minimal 1 jam', () => {
+    expect([10, 25, 45, 62, 85, 100].map(transferHours)).toEqual([1, 1, 1, 2, 2, 3])
+  })
+
+  test('label tempat: gudang dan pabrik dengan kota, tanpa awalan ganda', () => {
+    expect(placeLabel('Gudang', 'Kejayan', 'Pasuruan')).toBe('Gudang Kejayan (Pasuruan)')
+    expect(placeLabel('Pabrik', 'Pabrik Gresik', 'Gresik')).toBe('Pabrik Gresik (Gresik)')
+    expect(placeLabel('Gudang', 'Sidoarjo')).toBe('Gudang Sidoarjo')
+  })
+
+  test('kota tidak diketahui: jalur tetap tertulis tanpa kurung', () => {
+    const a = buildAdvice(fixtureMutasi({ warehouses: WAREHOUSES.map(({ code, name }) => ({ code, name })) }))
+    expect(a[0].path).toBe('Gudang Kejayan → Gudang Surabaya · ±62 km · ±2 jam')
   })
 })

@@ -33,7 +33,7 @@ export type TowerData = {
   filters: TowerFilters
   /** Periode berjalan dan periode sebelumnya yang sama panjang (inklusif). */
   period: { from: string; to: string; prevFrom: string; prevTo: string }
-  warehouses: { code: string; name: string }[]
+  warehouses: { code: string; name: string; city?: string }[]
   kpi: {
     /** Σ nilai batch merah + hitam (snapshot stok saat ini). */
     valueAtRisk: number
@@ -83,6 +83,17 @@ export type TowerData = {
     }[]
   }[]
   advice: Advice[]
+  /** Peta jaringan kirim: pabrik, gudang, rute pabrik → gudang (periode berjalan), dan jalur mutasi antargudang. */
+  network: {
+    factories: { code: string; name: string; city: string }[]
+    warehouses: { code: string; name: string; city: string }[]
+    /** Rute ke gudang yang terlihat menurut filter; avgHours null bila belum ada perjalanan di periode. */
+    routes: { id: string; factoryCode: string; warehouseCode: string; km: number; targetHours: number; avgHours: number | null; trips: number }[]
+    /** Pasangan gudang (a < b menurut urutan gudang) yang terlihat menurut filter. */
+    lanes: { a: string; b: string; km: number }[]
+    /** Mutasi yang sedang disarankan (saran mutasi teratas), bila ada. */
+    advised: { from: string; to: string; batchId: string } | null
+  }
   gateLog: {
     id: string; warehouseCode: string; warehouseName: string; date: string; slot: 1 | 2; slotWindow: string
     sjCode: string; driverName: string; phoneMasked: string; plate: string; gatePass: string
@@ -116,12 +127,16 @@ function leadTime(legs: ShipmentLeg[]) {
 }
 
 function routeSummary(
-  legs: ShipmentLeg[], routes: { id: string; targetHours: number; label: string; warehouseCode: string }[],
+  legs: ShipmentLeg[],
+  routes: { id: string; targetHours: number; label: string; warehouseCode: string; factoryCode: string }[],
 ) {
   return routes.flatMap((r) => {
     const own = legs.filter((l) => l.routeId === r.id)
     if (own.length === 0) return []
-    return [{ routeId: r.id, label: r.label, warehouseCode: r.warehouseCode, avgHours: avgLeadTimeHours(own), targetHours: r.targetHours, trips: own.length }]
+    return [{
+      routeId: r.id, label: r.label, warehouseCode: r.warehouseCode, factoryCode: r.factoryCode,
+      avgHours: avgLeadTimeHours(own), targetHours: r.targetHours, trips: own.length,
+    }]
   })
 }
 
@@ -139,12 +154,14 @@ export async function getTowerData(args: TowerArgs): Promise<TowerData> {
   const advisorFrom = addDays(today, -29)
 
   // ── data mentah (berurutan agar ramah pool kecil) ──────────────────────────
-  const whRows = (await db.select({ code: t.warehouses.code, name: t.warehouses.name }).from(t.warehouses)).sort(byOrder)
+  const whRows = (await db.select({ code: t.warehouses.code, name: t.warehouses.name, city: t.warehouses.city }).from(t.warehouses)).sort(byOrder)
   const names = new Map(whRows.map((w) => [w.code, w.name]))
-  const factoryRows = await db.select({ code: t.factories.code, name: t.factories.name }).from(t.factories)
+  const factoryRows = (await db.select({ code: t.factories.code, name: t.factories.name, city: t.factories.city }).from(t.factories))
+    .sort((a, b) => a.code.localeCompare(b.code))
   const factoryName = new Map(factoryRows.map((f) => [f.code, f.name]))
+  const factoryCity = new Map(factoryRows.map((f) => [f.code, f.city]))
   const routeRows = (await db.select().from(t.routes)).map((r) => ({
-    id: r.id, warehouseCode: r.warehouseCode, targetHours: Number(r.targetHours),
+    id: r.id, warehouseCode: r.warehouseCode, factoryCode: r.factoryCode, targetHours: Number(r.targetHours), km: Number(r.distanceKm),
     label: `${factoryName.get(r.factoryCode) ?? r.factoryCode} → ${names.get(r.warehouseCode) ?? r.warehouseCode}`,
   }))
   const skuRows = await db.select().from(t.skus)
@@ -318,6 +335,7 @@ export async function getTowerData(args: TowerArgs): Promise<TowerData> {
     distanceKm: (a, b) => km.get(`${a}|${b}`) ?? km.get(`${b}|${a}`) ?? Number.POSITIVE_INFINITY,
     routes: advisorRoutes.map((r) => ({
       routeId: r.routeId, label: r.label, avgHours: r.avgHours, targetHours: r.targetHours, trips30d: r.trips, warehouseCode: r.warehouseCode,
+      factoryName: factoryName.get(r.factoryCode) ?? r.factoryCode, factoryCity: factoryCity.get(r.factoryCode),
     })),
     zones: whRows.filter((w) => matchWh(w.code)).flatMap((w) => zonesByWh.get(w.code)!.map((z) => ({
       warehouseCode: w.code, zone: z.zone, status: z.status,
@@ -333,6 +351,27 @@ export async function getTowerData(args: TowerArgs): Promise<TowerData> {
   }
   const advice = buildAdvice(advisorInput)
 
+  // ── jaringan kirim ───────────────────────────────────────────────────────────
+  const curById = new Map(curRoutes.map((r) => [r.routeId, r]))
+  const topMutasi = advice.find((a) => a.kind === 'mutasi' && a.toWarehouseCode)
+  const network: TowerData['network'] = {
+    factories: factoryRows,
+    warehouses: whRows.map((w) => ({ code: w.code, name: w.name, city: w.city })),
+    routes: scopedRoutes.map((r) => {
+      const c = curById.get(r.id)
+      return {
+        id: r.id, factoryCode: r.factoryCode, warehouseCode: r.warehouseCode, km: r.km, targetHours: r.targetHours,
+        avgHours: c ? c.avgHours : null, trips: c ? c.trips : 0,
+      }
+    }),
+    lanes: whRows.flatMap((a, i) => whRows.slice(i + 1).flatMap((b) => {
+      if (!matchWh(a.code) && !matchWh(b.code)) return []
+      const d = km.get(`${a.code}|${b.code}`) ?? km.get(`${b.code}|${a.code}`)
+      return d === undefined ? [] : [{ a: a.code, b: b.code, km: d }]
+    })),
+    advised: topMutasi ? { from: topMutasi.warehouseCode, to: topMutasi.toWarehouseCode!, batchId: topMutasi.batch?.id ?? '' } : null,
+  }
+
   // ── log gate-in ──────────────────────────────────────────────────────────────
   const gateLog = await getGateLog({ scope, warehouse, rangeDays, today }, names)
 
@@ -341,7 +380,7 @@ export async function getTowerData(args: TowerArgs): Promise<TowerData> {
     filters: { warehouse, rangeDays },
     period: { from, to: today, prevFrom, prevTo },
     warehouses: whRows,
-    kpi, leadTimeDaily, slowRoutes, trucksToday, fefo, advice, gateLog,
+    kpi, leadTimeDaily, slowRoutes, trucksToday, fefo, advice, network, gateLog,
   }
 }
 

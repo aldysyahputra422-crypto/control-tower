@@ -14,6 +14,10 @@ export type Advice = {
   reason: string
   impactRp: number
   warehouseCode: string
+  /** Hanya mutasi: gudang tujuan (asal = warehouseCode). */
+  toWarehouseCode?: string
+  /** Hanya mutasi: jalur lengkap, mis. "Gudang Sidoarjo (Sidoarjo) → Gudang Surabaya (Surabaya) · ±25 km · ±1 jam". */
+  path?: string
   /** Hanya mutasi: batch yang disarankan (untuk stempel "hari lagi"). */
   batch?: { id: string; daysLeft: number; status: FefoStatus }
   /** Hanya suhu: ruang yang menyimpang. */
@@ -23,7 +27,7 @@ export type Advice = {
 /** Semua angka sudah diagregasi oleh lapisan kueri (Task 11); tanpa tipe DB. */
 export type AdvisorInput = {
   today: string // 'YYYY-MM-DD'
-  warehouses: { code: string; name: string }[]
+  warehouses: { code: string; name: string; city?: string }[]
   skus: { code: string; name: string; unitCostRp: number }[]
   batches: {
     id: string; skuCode: string; warehouseCode: string; qtyCartons: number; expiry: string; damaged: boolean
@@ -36,6 +40,7 @@ export type AdvisorInput = {
   /** Ringkasan rute 30 hari; warehouseCode = gudang asal rute. */
   routes: {
     routeId: string; label: string; avgHours: number; targetHours: number; trips30d: number; warehouseCode: string
+    factoryName: string; factoryCity?: string
   }[]
   zones: {
     warehouseCode: string; zone: 'chilled' | 'frozen'; status: 'normal' | 'menyimpang'; batchValueRp: number
@@ -56,7 +61,21 @@ const dayNum = (d: string) => {
 const pctId = (x: number) => (Math.round(x * 10) / 10).toString().replace('.', ',')
 const numId = (x: number) => (Math.round(x * 10) / 10).toString().replace('.', ',')
 
-function mutasi(input: AdvisorInput, name: (code: string) => string): Advice[] {
+/** Kecepatan truk rata-rata yang juga dipakai target rute (target = km ÷ 40 + 1,5 jam bongkar-muat). */
+export const TRUCK_SPEED_KMH = 40
+
+/** Lama jalan mutasi antargudang, dibulatkan ke jam terdekat (minimal 1 jam), tanpa waktu bongkar-muat. */
+export const transferHours = (km: number) => Math.max(1, Math.round(km / TRUCK_SPEED_KMH))
+
+/** "Gudang Sidoarjo (Sidoarjo)"; kota dilewati bila tidak diketahui. */
+export const placeLabel = (kind: 'Gudang' | 'Pabrik' | '', name: string, city?: string) => {
+  const n = kind && !name.startsWith(kind) ? `${kind} ${name}` : name
+  return city ? `${n} (${city})` : n
+}
+
+type Namer = { name: (code: string) => string; place: (code: string) => string }
+
+function mutasi(input: AdvisorInput, { name, place }: Namer): Advice[] {
   const key = (w: string, s: string) => `${w}|${s}`
   const demand = new Map(input.avgDailyDemand.map((d) => [key(d.warehouseCode, d.skuCode), d.cartons]))
   const stock = new Map<string, number>()
@@ -116,7 +135,9 @@ function mutasi(input: AdvisorInput, name: (code: string) => string): Advice[] {
     out.push({
       kind: 'mutasi',
       warehouseCode: b.warehouseCode,
-      title: `Pindahkan ${best.qty} karton ${s.name} (batch ${b.id}) dari ${name(b.warehouseCode)} ke ${name(best.y)} (± ${best.km} km)`,
+      title: `Pindahkan ${best.qty} karton ${s.name} (batch ${b.id}) ke Gudang ${name(best.y)}`,
+      path: `${place(b.warehouseCode)} → ${place(best.y)} · ±${best.km} km · ±${transferHours(best.km)} jam`,
+      toWarehouseCode: best.y,
       reason: `Sisa umur ${sisaHari} hari; di ${name(b.warehouseCode)} baru habis dalam ${habis}.`,
       impactRp: Math.round(best.impact),
       batch: { id: b.id, daysLeft: sisaHari, status },
@@ -125,7 +146,7 @@ function mutasi(input: AdvisorInput, name: (code: string) => string): Advice[] {
   return out
 }
 
-function rute(input: AdvisorInput): Advice[] {
+function rute(input: AdvisorInput, { place }: Namer): Advice[] {
   const meta = new Map(input.routes.map((r) => [r.routeId, r]))
   return slowestRoutes(input.routes, input.routes.length)
     .filter((r) => r.delayPct > LATE_ROUTE_THRESHOLD)
@@ -134,7 +155,7 @@ function rute(input: AdvisorInput): Advice[] {
       return {
         kind: 'rute' as const,
         warehouseCode: m.warehouseCode,
-        title: `Rute ${m.label} rata-rata ${Math.round(r.delayPct * 100)}% lebih lambat dari target`,
+        title: `Rute ${placeLabel('', m.factoryName, m.factoryCity)} → ${place(m.warehouseCode)} rata-rata ${Math.round(r.delayPct * 100)}% lebih lambat dari target`,
         reason: `Rata-rata ${numId(m.avgHours)} jam vs target ${numId(m.targetHours)} jam, ${m.trips30d} perjalanan dalam 30 hari.`,
         impactRp: Math.round((m.avgHours - m.targetHours) * m.trips30d * TRUCK_COST_PER_HOUR),
       }
@@ -199,10 +220,12 @@ function akurasi(input: AdvisorInput, name: (code: string) => string): Advice[] 
 
 /** Saran tindakan berbasis aturan, urut dampak Rupiah menurun, maks. 5 kartu. */
 export function buildAdvice(input: AdvisorInput): Advice[] {
-  const names = new Map(input.warehouses.map((w) => [w.code, w.name]))
-  const name = (code: string) => names.get(code) ?? code
+  const wh = new Map(input.warehouses.map((w) => [w.code, w]))
+  const name = (code: string) => wh.get(code)?.name ?? code
+  const place = (code: string) => placeLabel('Gudang', name(code), wh.get(code)?.city)
+  const n: Namer = { name, place }
   return [
-    ...mutasi(input, name), ...suhu(input, name), ...kuota(input, name), ...rute(input), ...akurasi(input, name),
+    ...mutasi(input, n), ...suhu(input, name), ...kuota(input, name), ...rute(input, n), ...akurasi(input, name),
   ]
     .sort((a, b) =>
       b.impactRp - a.impactRp

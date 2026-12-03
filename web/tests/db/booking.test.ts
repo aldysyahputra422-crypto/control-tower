@@ -209,6 +209,17 @@ describe('booking service', () => {
     expect(r2).toMatchObject({ result: 'invalid', reason: 'plate_duplicate' })
   })
 
+  it('plat dengan bentuk atau kode wilayah salah ditolak di server', async () => {
+    const sj = await futureSj('MJK', 2)
+    for (const plate of ['1234 AB', 'X 1234 AB', 'W 12345 A']) {
+      const r = await createBooking(input({ warehouseCode: 'MJK', sjCode: sj, plate }), ctx('shared'))
+      expect(r, plate).toMatchObject({ result: 'invalid', reason: 'plate_invalid' })
+    }
+    // bentuk longgar tetap diterima dan disimpan baku
+    const ok = accepted(await createBooking(input({ warehouseCode: 'MJK', sjCode: sj, plate: 'w9876xy' }), ctx('shared')))
+    expect(ok.booking.plate).toBe('W 9876 XY')
+  })
+
   it('sandbox: booking pengunjung s1 tidak terlihat oleh s2', async () => {
     process.env.DEMO_MODE = 'true'
     accepted(await createBooking(input({ warehouseCode: 'SDA', sjCode: demoSj('SDA') }), ctx('s1')))
@@ -271,7 +282,7 @@ describe('booking service', () => {
     const { used } = await getOccupancy('shared', 'KJY', '2026-11-30')
     for (let i = used; i < 2; i++) {
       accepted(await createBooking(input({
-        warehouseCode: 'KJY', date: '2026-11-30', sjCode: await futureSj('KJY', 0, '2026-11-30'), plate: `N 30 ${i}`,
+        warehouseCode: 'KJY', date: '2026-11-30', sjCode: await futureSj('KJY', 0, '2026-11-30'), plate: `N 30 ${'AB'[i]}`,
       }), ctx('shared')))
     }
     expect(await getOccupancy('shared', 'KJY', '2026-11-30')).toMatchObject({ used: 2 })

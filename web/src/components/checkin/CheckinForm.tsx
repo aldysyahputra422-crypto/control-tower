@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { formatTanggal } from '@/lib/domain/dates'
+import { formatPlateInput, normalizePlate, plateError } from '@/lib/domain/plate'
 import { PhotoInput, type PhotoValue } from './PhotoInput'
 import { QuotaHint } from './QuotaHint'
 import { ResultAccepted } from './ResultAccepted'
@@ -24,7 +25,7 @@ type Errors = Partial<Record<FieldName, string>>
 
 const REASON_FIELD: Record<string, FieldName> = {
   sj_not_found: 'sjCode', sj_other_warehouse: 'sjCode', sj_date_mismatch: 'sjCode', sj_used: 'sjCode',
-  plate_duplicate: 'plate', date_out_of_range: 'date', phone_invalid: 'phone', photo_invalid: 'photoTruck',
+  plate_invalid: 'plate', plate_duplicate: 'plate', date_out_of_range: 'date', phone_invalid: 'phone', photo_invalid: 'photoTruck',
 }
 const FIELD_ORDER: FieldName[] = ['driverName', 'phone', 'warehouseCode', 'date', 'plate', 'sjCode', 'photoTruck', 'photoDoc']
 const FIELD_ID: Record<FieldName, string> = {
@@ -146,7 +147,8 @@ export function CheckinForm({
     if (!v.warehouseCode) e.warehouseCode = 'Pilih gudang tujuan.'
     if (!v.date) e.date = 'Pilih tanggal datang.'
     else if (v.date < today || v.date > maxDate) e.date = 'Tanggal harus antara hari ini dan 14 hari ke depan.'
-    if (!v.plate.trim()) e.plate = 'Isi plat nomor.'
+    const pe = plateError(v.plate)
+    if (pe) e.plate = pe
     if (!v.sjCode.trim()) e.sjCode = 'Isi kode booking dari surat jalan.'
     if (!truck) e.photoTruck = 'Foto truk wajib diunggah.'
     return e
@@ -171,7 +173,7 @@ export function CheckinForm({
     if (Object.keys(e).length) { focusFirst(e); return }
 
     const fd = new FormData()
-    for (const [k, val] of Object.entries(v)) fd.append(k, val.trim())
+    for (const [k, val] of Object.entries(v)) fd.append(k, k === 'plate' ? normalizePlate(val) : val.trim())
     fd.append('photoTruck', truck!)
     if (doc) fd.append('photoDoc', doc)
 
@@ -181,7 +183,7 @@ export function CheckinForm({
       const j = await res.json().catch(() => null)
       if (!j) throw new Error('bad json')
       if (j.result === 'accepted') {
-        setResult({ kind: 'accepted', booking: j.booking, wa: j.wa, duplicate: !!j.duplicate, plate: upper(v.plate.trim()) })
+        setResult({ kind: 'accepted', booking: j.booking, wa: j.wa, duplicate: !!j.duplicate, plate: normalizePlate(v.plate) })
         setQuotaKey((k) => k + 1) // slot baru saja terpakai: sisa kuota dicek ulang
         loadCodes()
         requestAnimationFrame(toTop)
@@ -257,7 +259,19 @@ export function CheckinForm({
               <Field name="plate" label="Plat nomor" error={errors.plate}>
                 <input {...aria('plate', errors.plate)} className={`${inputCls(errors.plate)} tabular-nums tracking-wide`}
                   autoCapitalize="characters" autoCorrect="off" spellCheck={false} placeholder="L 1234 AB"
-                  value={v.plate} onChange={(e) => set('plate', upper(e.target.value))} />
+                  value={v.plate}
+                  onChange={(e) => {
+                    const next = formatPlateInput(e.target.value)
+                    setV((p) => ({ ...p, plate: next }))
+                    // salah yang sudah tampil diperbarui saat mengetik; salah baru baru muncul saat keluar kolom
+                    setErrors((er) => (er.plate ? { ...er, plate: plateError(next) ?? undefined } : er))
+                  }}
+                  onBlur={() => {
+                    if (!v.plate.trim()) return
+                    const p = normalizePlate(v.plate)
+                    if (p !== v.plate) setV((x) => ({ ...x, plate: p }))
+                    setErrors((er) => ({ ...er, plate: plateError(p) ?? undefined }))
+                  }} />
               </Field>
             </div>
           </section>

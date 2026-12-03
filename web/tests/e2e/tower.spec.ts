@@ -49,13 +49,27 @@ test('filter tidak sah jatuh ke default', async ({ page }) => {
   await expect(page.getByRole('link', { name: '30 hari' })).toHaveAttribute('aria-current', 'true')
 })
 
-test('dasbor hanya punya 4 tombol "?" (FEFO, VaR, demurrage, gate-in) dan tidak ada aria-describedby yatim', async ({ page }) => {
+test('tombol "?" di kartu dan label jenis saran (satu per istilah per area), tanpa aria-describedby yatim', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'Log gate-in' })).toBeVisible()
-  const btns = page.getByRole('button', { name: /^Penjelasan: / })
-  await expect(btns).toHaveCount(4)
-  const names = await btns.evaluateAll((els) => els.map((e) => e.getAttribute('aria-label') ?? e.textContent))
-  expect(names.sort()).toEqual(['Penjelasan: Demurrage', 'Penjelasan: Log Gate-In', 'Penjelasan: Rak FEFO', 'Penjelasan: Value at Risk'])
+  const cardNames = async (sel: string) => (await page.locator(sel).getByRole('button', { name: /^Penjelasan: / })
+    .evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))).sort()
+  expect(await cardNames('#var')).toEqual(['Penjelasan: Akurasi stok', 'Penjelasan: Nilai waspada', 'Penjelasan: Value at Risk'])
+  expect(await cardNames('#lead-time')).toEqual(['Penjelasan: Lead time'])
+  expect(await cardNames('#demurrage')).toEqual(['Penjelasan: Demurrage'])
+  const saran = await cardNames('#advisor')
+  expect(saran.length).toBeGreaterThan(0)
+  expect(new Set(saran).size).toBe(saran.length)
+  // hover membuka penjelasan, kursor pergi menutupnya
+  const lt = page.getByRole('button', { name: 'Penjelasan: Lead time' })
+  await lt.hover()
+  await expect(page.getByRole('dialog', { name: 'Apa itu lead time?' })).toBeVisible()
+  await page.mouse.move(2, 2)
+  await expect(page.getByRole('dialog', { name: 'Apa itu lead time?' })).toBeHidden()
+  // jaringan kirim: peta berlabel + mutasi yang disarankan disorot
+  const net = page.locator('#jaringan')
+  await expect(net.getByRole('img', { name: /Jaringan kirim/ })).toBeVisible()
+  await expect(net.locator('[data-advised]')).toHaveCount(1)
   const orphans = await page.evaluate(() => [...document.querySelectorAll('[aria-describedby]')]
     .flatMap((e) => (e.getAttribute('aria-describedby') ?? '').split(/\s+/).filter((id) => id && !document.getElementById(id))))
   expect(orphans).toEqual([])

@@ -4,6 +4,7 @@ import { attempts, bookings, distances, rejections, shipments, warehouses } from
 import { findAlternatives, type Alternative } from '@/lib/domain/alternatives'
 import { gatePass } from '@/lib/domain/gatepass'
 import { normalizePhone } from '@/lib/domain/phone'
+import { normalizePlate, plateError } from '@/lib/domain/plate'
 import { addDays, formatTanggal } from '@/lib/domain/dates'
 import {
   BOOKING_HORIZON_DAYS, MAX_TRUCKS_PER_DAY, SESSION_DAILY_ATTEMPT_LIMIT,
@@ -28,7 +29,7 @@ export type BookingInput = {
 
 export type InvalidReason =
   | 'sj_not_found' | 'sj_other_warehouse' | 'sj_date_mismatch' | 'sj_used'
-  | 'plate_duplicate' | 'date_out_of_range' | 'phone_invalid'
+  | 'plate_invalid' | 'plate_duplicate' | 'date_out_of_range' | 'phone_invalid'
 
 export type BookingResult =
   | { result: 'accepted'; booking: BookingRow; duplicate: boolean }
@@ -45,8 +46,7 @@ export const effectiveScope = (scope: string) => (isDemo() ? scope : 'shared')
 /** Okupansi = data seed/bersama ∪ sandbox pengunjung. */
 const visibleScopes = (scope: string) => Array.from(new Set(['shared', scope]))
 
-/** 'l  1234 xy ' → 'L 1234 XY' */
-export const normalizePlate = (p: string) => p.trim().replace(/\s+/g, ' ').toUpperCase()
+export { normalizePlate }
 const plateSql = sql`upper(regexp_replace(trim(${bookings.plate}), '\\s+', ' ', 'g'))`
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
@@ -138,6 +138,8 @@ export async function createBooking(
     }
     const phone = normalizePhone(input.phone)
     if (!phone) return invalid('phone_invalid', 'Nomor WhatsApp tidak valid.')
+    const plateMsg = plateError(input.plate)
+    if (plateMsg) return invalid('plate_invalid', plateMsg)
 
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`${warehouseCode}|${date}`}))`)
 

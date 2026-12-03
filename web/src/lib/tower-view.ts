@@ -388,6 +388,36 @@ export const TERMS = {
       'Kode harus untuk gudang yang dipilih dan tanggal yang dekat dengan rencana kirim (sehari sebelum s.d. 3 hari sesudah).',
     ],
   },
+  cycleCount: {
+    label: 'Cycle count', title: 'Apa itu cycle count?',
+    hint: 'Hitung ulang stok fisik di rak, lalu cocokkan dengan sistem.',
+    body: ['Cycle count = petugas menghitung ulang isi rak sebagian demi sebagian, lalu mencocokkannya dengan angka stok di sistem.'],
+  },
+  mutasi: {
+    label: 'Mutasi stok', title: 'Apa itu mutasi stok?',
+    hint: 'Kirim stok dari gudang yang lambat laku ke gudang yang lebih laku.',
+    body: ['Mutasi stok = memindahkan karton antargudang supaya batch yang hampir kedaluwarsa habis terjual di gudang yang lebih laku.'],
+  },
+  ruteLambat: {
+    label: 'Rute lambat', title: 'Apa itu rute lambat?',
+    hint: 'Rute pabrik → gudang yang rata-ratanya jauh di atas target.',
+    body: [`Rute lambat = rute pabrik → gudang yang rata-rata perjalanannya lebih dari ${formatPct(LATE_ROUTE_THRESHOLD)} di atas target dalam 30 hari.`],
+  },
+  defrost: {
+    label: 'Defrost', title: 'Apa itu defrost?',
+    hint: 'Pencairan bunga es di unit pendingin secara terjadwal.',
+    body: ['Defrost = unit pendingin dimatikan sebentar sesuai jadwal untuk mencairkan bunga es, jadi suhu ruang naik sedikit.'],
+  },
+  lot: {
+    label: 'Lot', title: 'Apa itu lot dan recall?',
+    hint: 'Satu kali produksi di pabrik; bisa tersebar di beberapa gudang.',
+    body: ['Lot = satu kali produksi di pabrik; recall = menahan atau menarik semua batch dari lot itu di semua gudang.'],
+  },
+  gatePass: {
+    label: 'Gate Pass', title: 'Apa itu Gate Pass?',
+    hint: 'Kode masuk yang sopir tunjukkan ke satpam.',
+    body: ['Gate Pass = kode masuk yang sopir terima saat pendaftaran disetujui, lalu ditunjukkan ke satpam di gerbang gudang.'],
+  },
   slot: {
     label: 'Kuota truk', title: 'Apa itu kuota dan slot?',
     hint: 'Jam bongkar 08.00–11.00 atau 13.00–16.00',

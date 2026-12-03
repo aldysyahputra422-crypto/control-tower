@@ -154,6 +154,24 @@ describe('getTowerData (baca saja)', () => {
     expect(sda.advice.some((a) => a.kind === 'akurasi')).toBe(true) // akurasi SDA < 98%
   })
 
+  it('network: 2 pabrik, 4 gudang, 8 rute, 6 jalur; filter gudang menyaring rute & jalur', async () => {
+    const d = await getTowerData(base)
+    expect(d.network.factories.map((f) => f.code).sort()).toEqual(['GRS', 'PDN'])
+    expect(d.network.warehouses.map((w) => w.city)).toEqual(['Pasuruan', 'Sidoarjo', 'Mojokerto', 'Surabaya'])
+    expect(d.network.routes).toHaveLength(8)
+    expect(d.network.lanes).toHaveLength(6)
+    expect(d.network.lanes.find((l) => [l.a, l.b].sort().join() === 'SBY,SDA')?.km).toBe(25)
+    const m = d.advice.find((a) => a.kind === 'mutasi')
+    if (m) {
+      expect(d.network.advised).toMatchObject({ from: m.warehouseCode, to: m.toWarehouseCode })
+      expect(m.path).toMatch(/^Gudang .+ \(.+\) → Gudang .+ \(.+\) · ±\d+ km · ±\d+ jam$/)
+    }
+    const sda = await getTowerData({ ...base, warehouse: 'SDA' })
+    expect(sda.network.routes.every((r) => r.warehouseCode === 'SDA')).toBe(true)
+    expect(sda.network.lanes.every((l) => l.a === 'SDA' || l.b === 'SDA')).toBe(true)
+    expect(sda.network.lanes).toHaveLength(3)
+  })
+
   it('gateLog: rentang, nomor disamarkan, non-demo selalu editable', async () => {
     const d = await getTowerData({ ...base, rangeDays: 7 })
     expect(d.gateLog.length).toBeGreaterThan(0)

@@ -14,13 +14,24 @@ type Props = {
 }
 
 const VIEWPORT_GAP = 12
+/** Jeda sebelum terbuka saat kursor/fokus singgah, dan sebelum tertutup saat kursor pergi. */
+const OPEN_DELAY_MS = 200
+const CLOSE_DELAY_MS = 150
+
+/** Cara panel dibuka: klik/ketuk (menetap sampai ditutup) atau singgah kursor/fokus keyboard (ikut pergi). */
+type Mode = 'click' | 'hover' | 'focus'
 
 /**
  * Tombol "?" kecil + penjelasan istilah dalam bahasa awam (§10.5).
- * Enter/Spasi membuka (tombol asli), Esc/klik di luar menutup, fokus kembali ke tombol.
+ * Desktop: terbuka saat kursor singgah atau tombol difokus keyboard, tertutup saat kursor/fokus pergi.
+ * Klik/ketuk menetapkan panel; Enter/Spasi membuka (tombol asli), Esc/klik di luar menutup, fokus kembali ke tombol.
  */
 export function InfoPopover({ label, title, children, align = 'start', className = '' }: Props) {
-  const [open, setOpen] = useState(false)
+  const [mode, setMode] = useState<Mode | null>(null)
+  const open = mode !== null
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // fokus yang dikembalikan ke tombol setelah Esc tidak boleh membuka panel lagi
+  const returning = useRef(false)
   const id = useId()
   const wrap = useRef<HTMLSpanElement>(null)
   const btn = useRef<HTMLButtonElement>(null)
@@ -28,11 +39,33 @@ export function InfoPopover({ label, title, children, align = 'start', className
   // geser horizontal (px) agar panel tidak keluar layar di HP; dihitung ulang tiap kali dibuka
   const [shift, setShift] = useState(0)
 
-  const close = useCallback((returnFocus: boolean) => {
-    setOpen(false)
-    setShift(0)
-    if (returnFocus) btn.current?.focus()
+  const clearTimer = useCallback(() => {
+    if (timer.current) clearTimeout(timer.current)
+    timer.current = null
   }, [])
+
+  const close = useCallback((returnFocus: boolean) => {
+    clearTimer()
+    setMode(null)
+    setShift(0)
+    if (returnFocus) {
+      returning.current = true
+      btn.current?.focus()
+      returning.current = false
+    }
+  }, [clearTimer])
+
+  /** Buka/tutup setelah jeda; tidak mengganggu panel yang sudah ditetapkan dengan klik. */
+  const later = useCallback((next: 'hover' | 'focus' | null, ms: number) => {
+    clearTimer()
+    timer.current = setTimeout(() => {
+      timer.current = null
+      setMode((m) => (m === 'click' ? m : next))
+      if (next === null) setShift(0)
+    }, ms)
+  }, [clearTimer])
+
+  useEffect(() => clearTimer, [clearTimer])
 
   useLayoutEffect(() => {
     if (!open || !panel.current) return
@@ -48,7 +81,8 @@ export function InfoPopover({ label, title, children, align = 'start', className
 
   useEffect(() => {
     if (!open) return
-    panel.current?.focus()
+    // hanya buka dengan klik/ketuk yang memindahkan fokus ke panel; singgah kursor/fokus membiarkan fokus di tempatnya
+    if (mode === 'click') panel.current?.focus()
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault()
@@ -64,14 +98,23 @@ export function InfoPopover({ label, title, children, align = 'start', className
       document.removeEventListener('keydown', onKey)
       document.removeEventListener('pointerdown', onDown)
     }
-  }, [open, close])
+  }, [open, mode, close])
 
   return (
     <span
       ref={wrap}
       className={`relative inline-flex ${className}`}
+      onPointerEnter={(e) => {
+        if (e.pointerType === 'mouse' && mode !== 'click') later('hover', open ? 0 : OPEN_DELAY_MS)
+      }}
+      onPointerLeave={(e) => {
+        if (e.pointerType === 'mouse' && mode !== 'click') later(null, CLOSE_DELAY_MS)
+      }}
       onBlur={(e) => {
-        if (open && !wrap.current?.contains(e.relatedTarget as Node | null)) close(false)
+        if (!wrap.current?.contains(e.relatedTarget as Node | null)) {
+          if (open) close(false)
+          else clearTimer()
+        }
       }}
     >
       <button
@@ -80,7 +123,16 @@ export function InfoPopover({ label, title, children, align = 'start', className
         aria-label={label}
         aria-expanded={open}
         aria-controls={open ? `${id}-panel` : undefined}
-        onClick={() => (open ? close(false) : setOpen(true))}
+        onFocus={(e) => {
+          // hanya fokus keyboard (Tab); fokus dari klik mouse ditangani onClick
+          if (!returning.current && !open && e.currentTarget.matches(':focus-visible')) later('focus', OPEN_DELAY_MS)
+        }}
+        onClick={() => {
+          clearTimer()
+          // panel yang terbuka karena singgah ditetapkan oleh klik; klik kedua menutup
+          if (mode === 'click') close(false)
+          else setMode('click')
+        }}
         className={`grid size-6 shrink-0 place-items-center rounded-control text-[12px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${
           open ? 'bg-ink text-white' : 'bg-card text-ink-2 ring-1 ring-hairline-strong ring-inset hover:bg-raised hover:text-ink'
         }`}

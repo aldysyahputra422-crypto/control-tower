@@ -2,7 +2,8 @@ import { expect, test } from '@playwright/test'
 import { TOUR_SEEN_KEY, skipTour } from './helpers'
 
 /** Tombol "?" yang tersisa di dasbor: hanya istilah yang tak punya padanan awam di judul. */
-const INFO = ['Value at Risk', 'Demurrage', 'Rak FEFO', 'Log Gate-In']
+/** Tombol "?" tetap di kartu; label jenis di Saran tindakan menambah istilah menurut saran yang tampil. */
+const INFO = ['Value at Risk', 'Nilai waspada', 'Akurasi stok', 'Lead time', 'Demurrage', 'Rak FEFO', 'Log Gate-In']
 
 test.beforeEach(async ({ page }, info) => {
   if (!info.title.startsWith('tur:')) await skipTour(page)
@@ -68,11 +69,16 @@ test('tur: Lewati menutup dan langkah tanpa elemen dilewati', async ({ page }) =
   await expect(pop.locator('.driver-popover-progress-text')).toHaveText('1 dari 5')
 })
 
-test('empat istilah sulit punya tombol "?" yang bisa diakses; sisanya tanpa tombol', async ({ page }) => {
+test('istilah sulit punya tombol "?" yang bisa diakses, satu per istilah per area', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'Log gate-in' })).toBeVisible()
   const all = page.getByRole('button', { name: /^Penjelasan: / })
-  await expect(all).toHaveCount(INFO.length)
+  await expect(all.first()).toBeVisible()
+  const saran = page.getByRole('region', { name: 'Saran tindakan' }).getByRole('button', { name: /^Penjelasan: / })
+  await expect(saran.first()).toBeVisible()
+  const saranNames = await saran.evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))
+  expect(new Set(saranNames).size).toBe(saranNames.length) // satu tombol per jenis
+  await expect(all).toHaveCount(INFO.length + saranNames.length)
   for (const name of INFO) {
     const btn = page.getByRole('button', { name: `Penjelasan: ${name}`, exact: true })
     await expect(btn).toBeVisible()

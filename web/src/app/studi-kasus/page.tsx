@@ -135,6 +135,7 @@ function Impact({ n }: { n: CaseStudyNumbers }) {
               <li key={a.title} className="flex flex-col gap-1 py-3 md:flex-row md:items-baseline md:justify-between md:gap-6">
                 <div className="min-w-0">
                   <p className="text-[14px] leading-5 font-medium text-ink">{a.title}</p>
+                  {a.path ? <p className="text-[13px] leading-5 text-ink-2">{a.path}</p> : null}
                   <p className="text-[13px] leading-5 text-ink-2">{a.reason}</p>
                 </div>
                 <p className="shrink-0 text-[13px] leading-5 text-ink tabular-nums md:max-w-[300px] md:text-right">{IMPACT.adviceImpact(adviceImpact(a), a.impactRp)}</p>

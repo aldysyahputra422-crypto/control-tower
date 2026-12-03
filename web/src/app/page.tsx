@@ -14,6 +14,7 @@ import { LeadTimeBars } from '@/components/tower/LeadTimeBars'
 import { ProjectStrip } from '@/components/tower/ProjectStrip'
 import { VarBreakdown } from '@/components/tower/VarBreakdown'
 import { SlowRoutesChart } from '@/components/tower/SlowRoutesChart'
+import { ShippingNetwork } from '@/components/tower/ShippingNetwork'
 import { TrucksToday } from '@/components/tower/TrucksToday'
 import { FefoRack } from '@/components/tower/FefoRack'
 import { AdvisorList } from '@/components/tower/AdvisorList'
@@ -95,7 +96,7 @@ function Dashboard({ d, demo }: { d: TowerData; demo: boolean }) {
       >
         <div className="mt-4 border-t border-hairline pt-3">
           <p className="flex items-center gap-1.5 text-[13px] text-ink-2">
-            Nilai waspada <span className="text-muted">(31–90 hari lagi)</span>
+            Nilai waspada <TermInfo term="waspada" className="-my-1" /> <span className="text-muted">(31–90 hari lagi)</span>
           </p>
           <p className="mt-0.5 text-[14px] tabular-nums">
             <span className="font-medium text-ink">{formatRupiah(kpi.nilaiWaspada)}</span>
@@ -106,6 +107,7 @@ function Dashboard({ d, demo }: { d: TowerData; demo: boolean }) {
         <div className="mt-5 grid grid-cols-2 gap-4 border-t border-hairline pt-4 xl:grid-cols-1">
           <KpiStat
             label="Akurasi stok" value={formatPct(kpi.stockAccuracy)} change={accChange} testId="kpi-akurasi"
+            info={<TermInfo term="akurasi" className="-my-1" />}
             context={accuracyContext(kpi.stockAccuracy)}
             explain={`${TERMS.akurasi.hint} ${BETTER.up[0].toUpperCase()}${BETTER.up.slice(1)}.`}
           />
@@ -125,6 +127,7 @@ function Dashboard({ d, demo }: { d: TowerData; demo: boolean }) {
         className="md:order-3 md:col-span-2 xl:order-none xl:col-span-6 xl:self-start"
         title="Lead time pabrik → gudang"
         plain={TERMS.leadTime.plain}
+        info={<TermInfo term="leadTime" />}
         headerRight={<span className="pt-0.5 text-[13px] whitespace-nowrap text-muted tabular-nums">{periodLabel}</span>}
         value={kpi.leadTimeTrips
           ? <BigNumber testId="kpi-leadtime" value={formatDecimal1(kpi.avgLeadTimeHours)} unit={`jam rata-rata · target ${formatDecimal1(kpi.targetLeadTimeHours)} jam`} />
@@ -144,6 +147,15 @@ function Dashboard({ d, demo }: { d: TowerData; demo: boolean }) {
           />
           <div className="mt-3">
             <SlowRoutesChart routes={d.slowRoutes} />
+          </div>
+        </div>
+        <div id="jaringan" className="mt-5 scroll-mt-4 border-t border-hairline pt-4">
+          <PanelHead
+            as="h3" title="Jaringan kirim"
+            hint="Dari pabrik mana ke gudang mana, dan jalur mutasi antargudang. Posisi kota disederhanakan."
+          />
+          <div className="mt-3">
+            <ShippingNetwork network={d.network} />
           </div>
         </div>
       </KpiCard>

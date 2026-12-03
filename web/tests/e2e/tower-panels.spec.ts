@@ -181,20 +181,20 @@ test('advisor menampilkan saran mutasi KJY → SBY', async ({ page }) => {
   await expect(all.first()).toBeVisible()
   expect(await all.count()).toBeGreaterThan(0)
   expect(await all.count()).toBeLessThanOrEqual(5)
-  const toSby = all.filter({ hasText: /Yoghurt Stroberi 200 ml .* ke Surabaya/ })
+  const toSby = all.filter({ hasText: /Yoghurt Stroberi 200 ml .* ke Gudang Surabaya/ })
   const qty = (await toSby.allInnerTexts()).map((t) => Number(t.match(/Pindahkan (\d+) karton/)![1]))
   expect(qty.reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(58)
-  await expect(all.filter({ hasText: 'dari Sidoarjo ke Surabaya' })).toHaveCount(1)
+  await expect(all.filter({ hasText: 'Gudang Sidoarjo (Sidoarjo) → Gudang Surabaya (Surabaya) · ±25 km · ±1 jam' })).toHaveCount(1)
 
   // Filter Kejayan: saran dari sudut gudang itu → mutasi Kejayan ke Surabaya
   await page.goto('/?gudang=KJY')
   const advisor = page.getByRole('region', { name: 'Saran tindakan' })
-  const mutasi = advisor.getByRole('listitem').filter({ hasText: 'dari Kejayan ke Surabaya' }).first()
+  const mutasi = advisor.getByRole('listitem').filter({ hasText: 'Gudang Kejayan (Pasuruan) → Gudang Surabaya (Surabaya)' }).first()
   await expect(mutasi).toContainText('Mutasi stok')
   await expect(mutasi).toContainText(/Bisa diselamatkan\s*Rp [\d.,]+/)
   // filter ke Mojokerto → saran KJY hilang
   await page.goto('/?gudang=MJK')
-  await expect(page.getByRole('region', { name: 'Saran tindakan' })).not.toContainText('dari Kejayan ke Surabaya')
+  await expect(page.getByRole('region', { name: 'Saran tindakan' })).not.toContainText('Gudang Kejayan (Pasuruan) →')
 })
 
 test('zona frozen MJK berstatus Menyimpang', async ({ page }) => {

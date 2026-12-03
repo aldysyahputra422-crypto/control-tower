@@ -16,7 +16,7 @@ export type CaseStudyNumbers = {
   /** Rute di atas ambang Advisor (+20% dari target), terlambat dulu. */
   slowRoutes: { label: string; avgHours: number; targetHours: number; delayPct: number; trips: number }[]
   routesTotal: number
-  topAdvice: { kind: Advice['kind']; title: string; reason: string; impactRp: number }[]
+  topAdvice: { kind: Advice['kind']; title: string; path?: string; reason: string; impactRp: number }[]
 }
 
 export function caseStudyNumbers(d: TowerData, routesTotal: number, topN = 3): CaseStudyNumbers {
@@ -32,6 +32,6 @@ export function caseStudyNumbers(d: TowerData, routesTotal: number, topN = 3): C
     slowRoutes: d.slowRoutes.filter((r) => r.delayPct > LATE_ROUTE_THRESHOLD)
       .map(({ label, avgHours, targetHours, delayPct, trips }) => ({ label, avgHours, targetHours, delayPct, trips })),
     routesTotal,
-    topAdvice: d.advice.slice(0, topN).map(({ kind, title, reason, impactRp }) => ({ kind, title, reason, impactRp })),
+    topAdvice: d.advice.slice(0, topN).map(({ kind, title, path, reason, impactRp }) => ({ kind, title, ...(path ? { path } : {}), reason, impactRp })),
   }
 }

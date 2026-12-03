@@ -1,3 +1,4 @@
+import { TermInfo } from '@/components/ui/TermInfo'
 import { formatTanggal } from '@/lib/domain/dates'
 import type { AcceptedBooking, WaInfo } from './types'
 import { WaBubble } from './WaBubble'
@@ -30,7 +31,7 @@ export function ResultAccepted({
           <span className="text-[13px] text-neutral-500 tabular-nums">Slot {booking.slot} dari 2</span>
         </div>
 
-        <p className="mt-6 text-[13px] text-neutral-500">Kode Gate Pass</p>
+        <p className="mt-6 flex items-center gap-1.5 text-[13px] text-neutral-500">Kode Gate Pass <TermInfo term="gatePass" className="-my-1" /></p>
         <p data-testid="gate-pass" className="mt-1 text-[34px] leading-none font-light tracking-[-0.02em] text-ink tabular-nums">
           {booking.gatePass}
         </p>
