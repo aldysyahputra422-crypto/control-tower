@@ -7,6 +7,8 @@ export const BOOKING_HORIZON_DAYS = 14
 export const SJ_WINDOW_BEFORE_DAYS = 1
 export const SJ_WINDOW_AFTER_DAYS = 3
 export const SESSION_DAILY_ATTEMPT_LIMIT = 20
+/** Catatan saran (dikerjakan/selesai) per sesi per hari; 6 saran × 2 langkah masih jauh di bawahnya. */
+export const ADVICE_DAILY_ACTION_LIMIT = 40
 export const ACCURACY_THRESHOLD = 0.98
 export const LATE_ROUTE_THRESHOLD = 0.2
 export const QUOTA_BUSY_THRESHOLD = 0.8

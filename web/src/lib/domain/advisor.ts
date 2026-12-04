@@ -23,6 +23,8 @@ export type Advice = {
   batch?: { id: string; daysLeft: number; status: FefoStatus }
   /** Suhu: ruang yang menyimpang. Defrost: ruang yang jadwalnya digeser. */
   zone?: 'chilled' | 'frozen'
+  /** Hanya rute: id rute pabrik → gudang, mis. "GRS-KJY". */
+  routeId?: string
 }
 
 /** Semua angka sudah diagregasi oleh lapisan kueri (Task 11); tanpa tipe DB. */
@@ -158,6 +160,7 @@ function rute(input: AdvisorInput, { place }: Namer): Advice[] {
       return {
         kind: 'rute' as const,
         warehouseCode: m.warehouseCode,
+        routeId: m.routeId,
         title: `Rute ${placeLabel('', m.factoryName, m.factoryCity)} → ${place(m.warehouseCode)} rata-rata ${Math.round(r.delayPct * 100)}% lebih lambat dari target`,
         reason: `Rata-rata ${numId(m.avgHours)} jam vs target ${numId(m.targetHours)} jam, ${m.trips30d} perjalanan dalam 30 hari.`,
         impactRp: Math.round((m.avgHours - m.targetHours) * m.trips30d * TRUCK_COST_PER_HOUR),
@@ -246,6 +249,22 @@ function akurasi(input: AdvisorInput, name: (code: string) => string): Advice[] 
     })
   }
   return out
+}
+
+/**
+ * Kunci tetap satu saran: sama dari hari ke hari selama tindakannya sama (angka Rupiah, jumlah karton,
+ * atau jam defrost boleh berubah). Dipakai log "dikerjakan/selesai" per sesi.
+ *   mutasi:B-0078:SDA>SBY · rute:GRS-KJY · suhu:MJK:frozen · defrost:KJY:frozen · kuota:KJY · akurasi:SDA
+ */
+export function adviceKey(a: Advice): string {
+  switch (a.kind) {
+    case 'mutasi': return `mutasi:${a.batch?.id ?? '?'}:${a.warehouseCode}>${a.toWarehouseCode ?? '?'}`
+    case 'rute': return `rute:${a.routeId ?? a.warehouseCode}`
+    case 'suhu':
+    case 'defrost': return `${a.kind}:${a.warehouseCode}:${a.zone ?? '?'}`
+    case 'kuota':
+    case 'akurasi': return `${a.kind}:${a.warehouseCode}`
+  }
 }
 
 /** Saran tindakan berbasis aturan, urut dampak Rupiah menurun, maks. 6 kartu. */

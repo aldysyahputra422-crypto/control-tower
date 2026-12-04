@@ -31,6 +31,8 @@ import { BETTER, TERMS, accuracyContext, damageContext, gateLogFirstPage, leadTi
 import { parseTowerFilters } from '@/lib/queries/filters'
 import { getTowerData, type TowerData } from '@/lib/queries/tower'
 import { getScope } from '@/lib/session'
+import { listAdviceActions, withLabel } from '@/lib/advice/service'
+import type { AdviceLogEntry } from '@/lib/advice/view'
 import { ensureSeeded } from '@/lib/demo/ensure-seeded'
 
 const DEMO_TRY_WAREHOUSE = 'KJY'
@@ -68,7 +70,7 @@ const GATE_CLS = 'md:order-7 md:col-span-2 xl:order-none xl:col-span-12'
  * Tiap panel dibungkus <Suspense> (tanpa fallback, tidak pernah menunggu): batas ini membuat React menghidrasi
  * panel satu per satu dalam task terpisah, bukan satu task panjang untuk seluruh dasbor (TBT di HP).
  */
-function Dashboard({ d, demo }: { d: TowerData; demo: boolean }) {
+function Dashboard({ d, demo, adviceLog }: { d: TowerData; demo: boolean; adviceLog: AdviceLogEntry[] }) {
   const { kpi } = d
   const periodLabel = `${formatDateShort(d.period.from)} – ${formatDateShort(d.period.to)}`
   const accChange = changeBadge(kpi.stockAccuracy, kpi.prev.stockAccuracy, { mode: 'points', better: 'up' })
@@ -206,7 +208,10 @@ function Dashboard({ d, demo }: { d: TowerData; demo: boolean }) {
       </Suspense>
       <Suspense>
       <PanelBoundary title="Saran tindakan" className={ADVISOR_CLS}>
-        <AdvisorList advice={d.advice} warehouses={d.warehouses} fefo={d.fefo} className={ADVISOR_CLS} />
+        <AdvisorList
+          advice={d.advice} warehouses={d.warehouses} fefo={d.fefo}
+          log={adviceLog} today={d.today} filters={d.filters} className={ADVISOR_CLS}
+        />
       </PanelBoundary>
       </Suspense>
       <Suspense>
@@ -228,7 +233,8 @@ async function Tower({ searchParams }: { searchParams: SP }) {
   const scope = await getScope()
   const today = todayWIB()
   const d = await getTowerData({ scope, ...filters, today })
-  return <Dashboard d={d} demo={process.env.DEMO_MODE === 'true'} />
+  const adviceLog = (await listAdviceActions(scope)).map(withLabel)
+  return <Dashboard d={d} demo={process.env.DEMO_MODE === 'true'} adviceLog={adviceLog} />
 }
 
 /** Filter butuh searchParams + daftar gudang: Suspense sendiri, supaya judul ada di shell statis. */
