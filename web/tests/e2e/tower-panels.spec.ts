@@ -180,7 +180,7 @@ test('advisor menampilkan saran mutasi KJY → SBY', async ({ page }) => {
   // count() tidak menunggu: tunggu daftar tersaji (streaming Suspense) dulu lewat assertion yang mencoba ulang.
   await expect(all.first()).toBeVisible()
   expect(await all.count()).toBeGreaterThan(0)
-  expect(await all.count()).toBeLessThanOrEqual(5)
+  expect(await all.count()).toBeLessThanOrEqual(6)
   const toSby = all.filter({ hasText: /Yoghurt Stroberi 200 ml .* ke Gudang Surabaya/ })
   const qty = (await toSby.allInnerTexts()).map((t) => Number(t.match(/Pindahkan (\d+) karton/)![1]))
   expect(qty.reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(58)
@@ -191,7 +191,8 @@ test('advisor menampilkan saran mutasi KJY → SBY', async ({ page }) => {
   const advisor = page.getByRole('region', { name: 'Saran tindakan' })
   const mutasi = advisor.getByRole('listitem').filter({ hasText: 'Gudang Kejayan (Pasuruan) → Gudang Surabaya (Surabaya)' }).first()
   await expect(mutasi).toContainText('Mutasi stok')
-  await expect(mutasi).toContainText(/Bisa diselamatkan\s*Rp [\d.,]+/)
+  // saran defrost Kejayan bisa di atasnya: label Rp ada di atas (saran utama) atau di bawah angka (daftar)
+  await expect(mutasi).toContainText(/Bisa diselamatkan\s*Rp [\d.,]+|Rp [\d.,]+ jt\s*Bisa diselamatkan/)
   // filter ke Mojokerto → saran KJY hilang
   await page.goto('/?gudang=MJK')
   await expect(page.getByRole('region', { name: 'Saran tindakan' })).not.toContainText('Gudang Kejayan (Pasuruan) →')
@@ -295,6 +296,15 @@ test('booking dari portal muncul di Log Gate-In dengan thumbnail, lalu bisa dita
   await expect(row.getByTestId('booking-status')).toHaveText('Selesai')
 })
 
+/** Status suhu yang menyimpang di kolom kiri rak adalah tautan ke grafik 24 jam (tab stop sebelum rak). */
+async function skipTempLinks(page: import('@playwright/test').Page) {
+  for (let i = 0; i < 2; i++) {
+    const href = await page.evaluate(() => document.activeElement?.getAttribute('href') ?? '')
+    if (!href.startsWith('#suhu-')) return
+    await page.keyboard.press('Tab')
+  }
+}
+
 test('rak FEFO: satu tab stop per gudang, panah di dalam rak, Enter membuka callout, tautan lewati ke Advisor', async ({ page }) => {
   await page.goto('/')
   const fefo = page.getByRole('region', { name: 'Rak FEFO per gudang' })
@@ -309,6 +319,7 @@ test('rak FEFO: satu tab stop per gudang, panah di dalam rak, Enter membuka call
   await page.getByRole('button', { name: 'Penjelasan: Rak FEFO' }).focus()
   await page.keyboard.press('Tab') // tautan lewati
   await page.keyboard.press('Tab')
+  await skipTempLinks(page)
   await expect(first.first()).toBeFocused()
   await page.keyboard.press('ArrowRight')
   await expect(first.nth(1)).toBeFocused()
@@ -343,6 +354,7 @@ test('rak FEFO: satu tab stop per gudang, panah di dalam rak, Enter membuka call
     await expect(page.getByTestId(`row-band-${code}-${st}`).getByRole('button')).toBeFocused()
   }
   await page.keyboard.press('Tab')
+  await skipTempLinks(page)
   await expect(second.first()).toBeFocused()
 
   // tautan lewati: muncul saat difokus, memindahkan fokus ke Advisor
@@ -353,4 +365,26 @@ test('rak FEFO: satu tab stop per gudang, panah di dalam rak, Enter membuka call
   await expect(skip).toBeVisible()
   await page.keyboard.press('Enter')
   await expect(page.locator('#advisor')).toBeFocused()
+})
+
+test('suhu 24 jam: 8 grafik, bentrok defrost Kejayan, saran defrost, tautan dari rak', async ({ page }) => {
+  await page.goto('/')
+  const card = page.getByRole('region', { name: 'Suhu 24 jam' })
+  await expect(card.getByRole('img', { name: /^Suhu (chilled|frozen) Gudang / })).toHaveCount(8)
+  await expect(card.getByTestId('suhu-KJY-frozen-clash')).toHaveText('Defrost 09.30 dan 14.00 bentrok dengan jam bongkar')
+  await expect(card.locator('[data-testid$="-clash"]')).toHaveCount(1)
+
+  const advice = page.getByRole('region', { name: 'Saran tindakan' }).getByRole('listitem').filter({ hasText: 'Jadwal defrost' })
+  await expect(advice).toHaveCount(1)
+  await expect(advice).toContainText('Geser defrost ruang frozen Gudang Kejayan 09.30 → 11.30')
+  await expect(advice).toContainText('Jadwal 14.00 juga bentrok → 16.30.')
+
+  // status "Sempat menyimpang" di rak FEFO menautkan ke grafik gudangnya
+  await page.getByTestId('fefo-MJK').getByRole('link', { name: /menyimpang/i }).click()
+  await expect(page).toHaveURL(/#suhu-MJK$/)
+  await expect(page.locator('#suhu-MJK')).toBeInViewport()
+
+  // filter satu gudang: hanya 2 grafik
+  await page.goto('/?gudang=SDA')
+  await expect(page.getByRole('region', { name: 'Suhu 24 jam' }).getByRole('img', { name: /^Suhu / })).toHaveCount(2)
 })

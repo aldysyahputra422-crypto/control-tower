@@ -7,6 +7,7 @@ import {
   BOOKING_HORIZON_DAYS, MAX_TRUCKS_PER_DAY, SLOT_WINDOWS, WAREHOUSE_ORDER,
 } from '@/lib/domain/constants'
 import { addDays, todayWIB } from '@/lib/domain/dates'
+import { UNLOADING_WINDOWS, clashTimes, minutesLabel, toMinutes, type DefrostEntry } from '@/lib/domain/defrost'
 import { fefoStatus, valueAtRisk, type FefoStatus } from '@/lib/domain/fefo'
 import {
   avgLeadTimeHours, damageReturnRate, demurrageSavings, slowestRoutes, stockAccuracy, zoneStatus,
@@ -83,6 +84,26 @@ export type TowerData = {
     }[]
   }[]
   advice: Advice[]
+  /**
+   * Grafik suhu 24 jam (now − 24 jam s/d now) per gudang × ruang menurut filter, dengan jadwal defrost dan jam bongkar
+   * truk yang jatuh di rentang itu. Waktu = ISO.
+   */
+  temps24h: {
+    from: string; to: string
+    warehouses: {
+      code: string; name: string
+      /** Jam bongkar (slot 1/2) kemarin dan hari ini yang terlihat; booked = ada truk terdaftar di slot itu. */
+      unloading: { start: string; end: string; window: string; booked: boolean }[]
+      rooms: {
+        zone: Zone; currentC: number | null; status: 'normal' | 'menyimpang'
+        /** Bacaan tiap 10 menit, urut waktu. */
+        readings: { ts: string; c: number }[]
+        defrost: { start: string; end: string; time: string }[]
+        /** Jam defrost harian yang jatuh di jam bongkar ('09.30'). */
+        clashTimes: string[]
+      }[]
+    }[]
+  }
   /** Peta jaringan kirim: pabrik, gudang, rute pabrik → gudang (periode berjalan), dan jalur mutasi antargudang. */
   network: {
     factories: { code: string; name: string; city: string }[]
@@ -199,7 +220,11 @@ export async function getTowerData(args: TowerArgs): Promise<TowerData> {
   const recentTemps = await db.select().from(t.temperatureReadings).where(and(
     gt(t.temperatureReadings.ts, new Date(now.getTime() - DAY_MS)), lte(t.temperatureReadings.ts, now),
   ))
-  const next7 = await listBookings(scope, today, addDays(today, 6))
+  const defrostRows: DefrostEntry[] = (await db.select().from(t.defrostSchedules)).map((r) => ({
+    warehouseCode: r.warehouseCode, zone: r.zone as Zone, startTime: r.startTime, minutes: r.minutes,
+  }))
+  // kemarin ikut dibaca: grafik suhu 24 jam bisa memuat jam bongkar kemarin sore
+  const next7 = await listBookings(scope, addDays(today, -1), addDays(today, 6))
 
   // ── FEFO & VaR ───────────────────────────────────────────────────────────────
   const batches = batchRows.flatMap((b) => {
@@ -348,8 +373,45 @@ export async function getTowerData(args: TowerArgs): Promise<TowerData> {
     cycleCounts: curCounts.map((c) => ({
       warehouseCode: c.warehouseCode, skuCode: c.skuCode, systemQty: c.systemQty, physicalQty: c.physicalQty,
     })),
+    defrost: defrostRows,
   }
   const advice = buildAdvice(advisorInput)
+
+  // ── suhu 24 jam ──────────────────────────────────────────────────────────────
+  const hi = now.getTime()
+  const lo = hi - DAY_MS
+  const at = (date: string, min: number) => Date.parse(`${date}T${minutesLabel(min).replace('.', ':')}:00+07:00`)
+  const days = [addDays(today, -1), today]
+  const iso = (ms: number) => new Date(ms).toISOString()
+  const temps24h: TowerData['temps24h'] = {
+    from: iso(lo), to: iso(hi),
+    warehouses: whRows.filter((w) => matchWh(w.code)).map((w) => ({
+      code: w.code, name: w.name,
+      unloading: days.flatMap((date) => UNLOADING_WINDOWS.flatMap((u) => {
+        const s0 = at(date, u.start)
+        const s1 = s0 + (u.end - u.start) * 60_000
+        if (s1 <= lo || s0 >= hi) return []
+        const booked = next7.some((b) => b.warehouseCode === w.code && b.date === date && b.slot === u.slot)
+        return [{ start: iso(s0), end: iso(s1), window: SLOT_WINDOWS[u.slot], booked }]
+      })),
+      rooms: zonesByWh.get(w.code)!.map((z) => {
+        const sched = defrostRows.filter((d) => d.warehouseCode === w.code && d.zone === z.zone)
+        return {
+          zone: z.zone, currentC: z.currentC, status: z.status,
+          readings: recentTemps
+            .filter((r) => r.warehouseCode === w.code && r.zone === z.zone)
+            .map((r) => ({ ts: r.ts.toISOString(), c: Number(r.celsius) }))
+            .sort((a, b) => (a.ts < b.ts ? -1 : a.ts > b.ts ? 1 : 0)),
+          defrost: days.flatMap((date) => sched.flatMap((d) => {
+            const s0 = at(date, toMinutes(d.startTime))
+            const s1 = s0 + d.minutes * 60_000
+            return s1 <= lo || s0 >= hi ? [] : [{ start: iso(s0), end: iso(s1), time: minutesLabel(toMinutes(d.startTime)) }]
+          })).sort((a, b) => (a.start < b.start ? -1 : 1)),
+          clashTimes: clashTimes(sched),
+        }
+      }),
+    })),
+  }
 
   // ── jaringan kirim ───────────────────────────────────────────────────────────
   const curById = new Map(curRoutes.map((r) => [r.routeId, r]))
@@ -380,7 +442,7 @@ export async function getTowerData(args: TowerArgs): Promise<TowerData> {
     filters: { warehouse, rangeDays },
     period: { from, to: today, prevFrom, prevTo },
     warehouses: whRows,
-    kpi, leadTimeDaily, slowRoutes, trucksToday, fefo, advice, network, gateLog,
+    kpi, leadTimeDaily, slowRoutes, trucksToday, fefo, advice, temps24h, network, gateLog,
   }
 }
 

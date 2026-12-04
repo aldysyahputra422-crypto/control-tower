@@ -213,7 +213,7 @@ describe('advisor: mutasi', () => {
 })
 
 describe('advisor: urutan dan batas', () => {
-  test('urut menurut impactRp dan maks. 5', () => {
+  test('urut menurut impactRp dan maks. 6', () => {
     const skus = Array.from({ length: 7 }, (_, i) => ({ code: `S${i}`, name: `SKU ${i}`, unitCostRp: 100_000 }))
     const input = empty({
       skus,
@@ -228,11 +228,11 @@ describe('advisor: urutan dan batas', () => {
       stock: skus.map((s) => ({ warehouseCode: 'SBY', skuCode: s.code, cartons: 0 })),
     })
     const a = buildAdvice(input)
-    expect(a).toHaveLength(5)
+    expect(a).toHaveLength(6)
     expect(a.every((x) => x.kind === 'mutasi')).toBe(true)
     const impacts = a.map((x) => x.impactRp)
     expect(impacts).toEqual([...impacts].sort((x, y) => y - x))
-    expect(new Set(impacts).size).toBe(5)
+    expect(new Set(impacts).size).toBe(6)
     // dampak terbesar = batch dengan qty terbesar (S6: surplus 100−18=82 → ...)
     expect(a[0].title).toContain('batch B-6')
   })
@@ -363,5 +363,44 @@ describe('advisor: jalur dan waktu tempuh', () => {
   test('kota tidak diketahui: jalur tetap tertulis tanpa kurung', () => {
     const a = buildAdvice(fixtureMutasi({ warehouses: WAREHOUSES.map(({ code, name }) => ({ code, name })) }))
     expect(a[0].path).toBe('Gudang Kejayan → Gudang Surabaya · ±62 km · ±2 jam')
+  })
+})
+
+describe('advisor: defrost', () => {
+  const KJY_FROZEN = ['03:30', '09:30', '14:00', '21:00'].map((startTime) => ({ warehouseCode: 'KJY', zone: 'frozen' as const, startTime, minutes: 25 }))
+  const KJY_CHILLED = ['05:00', '17:00'].map((startTime) => ({ warehouseCode: 'KJY', zone: 'chilled' as const, startTime, minutes: 20 }))
+  const SDA_FROZEN = ['00:00', '06:00', '11:30', '18:00'].map((startTime) => ({ warehouseCode: 'SDA', zone: 'frozen' as const, startTime, minutes: 25 }))
+  const zones = [
+    { warehouseCode: 'KJY', zone: 'frozen' as const, status: 'normal' as const, batchValueRp: 431_734_000 },
+    { warehouseCode: 'KJY', zone: 'chilled' as const, status: 'normal' as const, batchValueRp: 700_000_000 },
+    { warehouseCode: 'SDA', zone: 'frozen' as const, status: 'normal' as const, batchValueRp: 500_000_000 },
+  ]
+
+  test('dua bentrokan di satu ruang jadi satu saran, nilai = stok ruang itu', () => {
+    const a = buildAdvice(empty({ zones, defrost: [...KJY_FROZEN, ...KJY_CHILLED, ...SDA_FROZEN] }))
+    expect(a).toEqual([{
+      kind: 'defrost', warehouseCode: 'KJY', zone: 'frozen',
+      title: 'Geser defrost ruang frozen Gudang Kejayan 09.30 → 11.30',
+      reason: 'Bongkar truk membuka pintu cold room; defrost di jam itu membuat suhu mudah lepas. Jadwal 14.00 juga bentrok → 16.30.',
+      impactRp: 431_734_000,
+    }])
+  })
+
+  test('ruang di luar filter gudang tidak dinilai', () => {
+    const a = buildAdvice(empty({ zones: zones.filter((z) => z.warehouseCode === 'SDA'), defrost: [...KJY_FROZEN, ...SDA_FROZEN] }))
+    expect(a).toEqual([])
+  })
+
+  test('urutan seri: suhu lalu defrost lalu kuota', () => {
+    const a = buildAdvice(empty({
+      zones: [
+        { warehouseCode: 'KJY', zone: 'frozen', status: 'normal', batchValueRp: 4_500_000 },
+        { warehouseCode: 'SDA', zone: 'frozen', status: 'menyimpang', batchValueRp: 4_500_000 },
+      ],
+      defrost: KJY_FROZEN,
+      // 6 hari penuh × 750.000 = 4.500.000 (seri dengan dua saran lain)
+      occupancyNext7: Array.from({ length: 7 }, (_, i) => ({ warehouseCode: 'MJK', date: addDays(TODAY, i), used: i < 6 ? 2 : 1 })),
+    }))
+    expect(a.map((x) => x.kind)).toEqual(['suhu', 'defrost', 'kuota'])
   })
 })

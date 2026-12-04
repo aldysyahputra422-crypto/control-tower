@@ -1,4 +1,4 @@
-import { ArrowLeftRight, ClipboardCheck, Route, Thermometer, Truck, type LucideIcon } from 'lucide-react'
+import { ArrowLeftRight, ClipboardCheck, Route, Snowflake, Thermometer, Truck, type LucideIcon } from 'lucide-react'
 import { BigNumber } from '@/components/ui/BigNumber'
 import { Card } from '@/components/ui/Card'
 import { PanelHead } from '@/components/ui/CardTitle'
@@ -10,12 +10,12 @@ import type { TowerData } from '@/lib/queries/tower'
 import { ADVICE_KIND, TEMP_WORD, TERMS, adviceImpact, adviceZone, tempStatusWord, type TermKey } from '@/lib/tower-view'
 
 const ICON: Record<AdviceKind, LucideIcon> = {
-  mutasi: ArrowLeftRight, rute: Route, suhu: Thermometer, kuota: Truck, akurasi: ClipboardCheck,
+  mutasi: ArrowLeftRight, rute: Route, suhu: Thermometer, defrost: Snowflake, kuota: Truck, akurasi: ClipboardCheck,
 }
 
 /** Istilah di balik label jenis saran; akurasi menjelaskan tindakannya (cycle count), bukan angkanya. */
 const KIND_TERM: Record<AdviceKind, TermKey> = {
-  mutasi: 'mutasi', rute: 'ruteLambat', suhu: 'suhu', kuota: 'slot', akurasi: 'cycleCount',
+  mutasi: 'mutasi', rute: 'ruteLambat', suhu: 'suhu', defrost: 'defrost', kuota: 'slot', akurasi: 'cycleCount',
 }
 
 function Kind({ a, where, status, info }: { a: Advice; where: string; status?: string | null; info: boolean }) {

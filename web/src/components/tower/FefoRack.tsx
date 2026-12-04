@@ -59,7 +59,13 @@ function Temps({ w, tour }: { w: Wh; tour?: string }) {
               {bad ? <span /> : <span className="pl-1.5 text-[12px]">{TEMP_WORD.normal}</span>}
             </p>
             {/* status menyimpang di baris sendiri (kalimatnya panjang): kata + keadaan sekarang, lalu kejadiannya */}
-            {bad ? <p className="mt-0.5 ml-[22px] text-[12px] leading-4 font-medium text-kritis-ink">{tempStatusWord(z)}</p> : null}
+            {bad ? (
+              <p className="mt-0.5 ml-[22px] text-[12px] leading-4 font-medium">
+                <a href={`#suhu-${w.code}`} className="text-kritis-ink underline decoration-kritis-ink/40 underline-offset-2 hover:decoration-kritis-ink">
+                  {tempStatusWord(z)}<span className="sr-only">, lihat grafik suhu 24 jam</span>
+                </a>
+              </p>
+            ) : null}
             {note ? <p className="mt-0.5 ml-[22px] max-w-[18rem] text-[12px] leading-4 text-muted">{note}</p> : null}
           </li>
         )

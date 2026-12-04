@@ -17,6 +17,7 @@ import { SlowRoutesChart } from '@/components/tower/SlowRoutesChart'
 import { ShippingNetwork } from '@/components/tower/ShippingNetwork'
 import { TrucksToday } from '@/components/tower/TrucksToday'
 import { FefoRack } from '@/components/tower/FefoRack'
+import { TempChart24 } from '@/components/tower/TempChart24'
 import { AdvisorList } from '@/components/tower/AdvisorList'
 import { GateInLog } from '@/components/tower/GateInLog'
 import { PanelBoundary } from '@/components/tower/PanelBoundary'
@@ -59,8 +60,9 @@ function Header({ children }: { children?: React.ReactNode }) {
 }
 
 const FEFO_CLS = 'md:order-4 md:col-span-2 xl:order-none xl:col-span-12'
-const ADVISOR_CLS = 'md:order-5 md:col-span-2 xl:order-none xl:col-span-12'
-const GATE_CLS = 'md:order-6 md:col-span-2 xl:order-none xl:col-span-12'
+const SUHU_CLS = 'md:order-5 md:col-span-2 xl:order-none xl:col-span-12'
+const ADVISOR_CLS = 'md:order-6 md:col-span-2 xl:order-none xl:col-span-12'
+const GATE_CLS = 'md:order-7 md:col-span-2 xl:order-none xl:col-span-12'
 
 /**
  * Tiap panel dibungkus <Suspense> (tanpa fallback, tidak pernah menunggu): batas ini membuat React menghidrasi
@@ -198,6 +200,11 @@ function Dashboard({ d, demo }: { d: TowerData; demo: boolean }) {
       </PanelBoundary>
       </Suspense>
       <Suspense>
+      <PanelBoundary title="Suhu 24 jam" className={SUHU_CLS}>
+        <TempChart24 data={d.temps24h} className={SUHU_CLS} />
+      </PanelBoundary>
+      </Suspense>
+      <Suspense>
       <PanelBoundary title="Saran tindakan" className={ADVISOR_CLS}>
         <AdvisorList advice={d.advice} warehouses={d.warehouses} fefo={d.fefo} className={ADVISOR_CLS} />
       </PanelBoundary>
@@ -254,6 +261,7 @@ function TowerSkeleton() {
       <div className={`${block} h-[560px] md:order-3 md:col-span-2 xl:order-none xl:col-span-6`} />
       <div className={`${block} h-[560px] md:order-2 xl:order-none xl:col-span-3`} />
       <div className={`${block} h-[880px] ${FEFO_CLS}`} />
+      <div className={`${block} h-[420px] ${SUHU_CLS}`} />
       <div className={`${block} h-[300px] ${ADVISOR_CLS}`} />
       <div className={`${block} h-[520px] ${GATE_CLS}`} />
     </div>
@@ -263,4 +271,24 @@ function TowerSkeleton() {
 export default function ControlTowerPage({ searchParams }: { searchParams: SP }) {
   // Judul di luar Suspense: masuk shell statis, tampil sebelum data (LCP lebih awal). Tur tanpa UI, juga di luar Suspense.
   return (
-    <div className="mx-auto w-full max-w-[16
+    <div className="mx-auto w-full max-w-[1680px] px-3 pb-6 md:px-4">
+      <ProjectStrip />
+      <div className="flex min-h-[calc(100dvh-3.5rem)]">
+        <Rail />
+        <main className="min-w-0 flex-1 px-1 py-4 md:py-6 md:pr-3 md:pl-5">
+          <Header>
+            <Suspense fallback={<FiltersSkeleton />}>
+              <TowerFilters searchParams={searchParams} />
+            </Suspense>
+          </Header>
+          <div className="mt-6">
+            <Suspense fallback={<TowerSkeleton />}>
+              <Tower searchParams={searchParams} />
+            </Suspense>
+          </div>
+        </main>
+      </div>
+      <GuidedTour />
+    </div>
+  )
+}

@@ -113,6 +113,7 @@ export const ADVICE_KIND: Record<AdviceKind, { label: string; impact: string; no
     impact: 'Nilai semua stok di ruang ini',
     note: 'Angka ini bisa melebihi Value at Risk gudang, karena suhu yang lepas merusak semua barang di ruang itu.',
   },
+  defrost: { label: 'Jadwal defrost', impact: 'Nilai stok di ruang ini · bisa dicegah' },
   kuota: { label: 'Kuota truk', impact: 'Biaya menginap yang bisa dicegah' },
   akurasi: { label: 'Akurasi stok', impact: 'Nilai selisih hitung' },
 }
@@ -124,6 +125,10 @@ export function adviceZone(a: { kind: AdviceKind; zone?: ZoneName }): ZoneName |
 
 /** Label Rp saran; untuk suhu menyebut ruangnya ("ruang beku" / "ruang chilled"). */
 export function adviceImpact(a: { kind: AdviceKind; zone?: ZoneName }): string {
+  if (a.kind === 'defrost') {
+    return a.zone === 'frozen' ? 'Nilai stok di ruang beku ini · bisa dicegah'
+      : a.zone === 'chilled' ? 'Nilai stok di ruang chilled ini · bisa dicegah' : ADVICE_KIND.defrost.impact
+  }
   if (a.kind !== 'suhu') return ADVICE_KIND[a.kind].impact
   const z = adviceZone(a)
   return z === 'frozen' ? 'Nilai semua stok di ruang beku ini'
@@ -366,7 +371,7 @@ export const TERMS = {
     label: 'Saran tindakan', title: 'Dari mana saran ini?',
     hint: 'Kerjakan dari atas: urutannya menurut Rupiah yang bisa diselamatkan. Cycle count = hitung ulang stok di rak.',
     body: [
-      'Saran keluar dari aturan tetap yang bisa diperiksa, paling banyak 5, urut dari dampak Rupiah terbesar.',
+      'Saran keluar dari aturan tetap yang bisa diperiksa, paling banyak 6, urut dari dampak Rupiah terbesar.',
       `Rupiah = perkiraan dampak; untuk mutasi: nilai stok yang terselamatkan dikurangi ongkos angkut (${formatRupiah(TRANSPORT_COST_PER_CARTON_KM)}/karton/km).`,
       'Cycle count = menghitung ulang stok fisik di rak lalu mencocokkannya dengan sistem.',
     ],

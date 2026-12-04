@@ -3,7 +3,7 @@ import { TOUR_SEEN_KEY, skipTour } from './helpers'
 
 /** Tombol "?" yang tersisa di dasbor: hanya istilah yang tak punya padanan awam di judul. */
 /** Tombol "?" tetap di kartu; label jenis di Saran tindakan menambah istilah menurut saran yang tampil. */
-const INFO = ['Value at Risk', 'Nilai waspada', 'Akurasi stok', 'Lead time', 'Demurrage', 'Rak FEFO', 'Log Gate-In']
+const INFO = ['Value at Risk', 'Nilai waspada', 'Akurasi stok', 'Lead time', 'Demurrage', 'Rak FEFO', 'Defrost', 'Log Gate-In']
 
 test.beforeEach(async ({ page }, info) => {
   if (!info.title.startsWith('tur:')) await skipTour(page)
@@ -80,7 +80,8 @@ test('istilah sulit punya tombol "?" yang bisa diakses, satu per istilah per are
   expect(new Set(saranNames).size).toBe(saranNames.length) // satu tombol per jenis
   await expect(all).toHaveCount(INFO.length + saranNames.length)
   for (const name of INFO) {
-    const btn = page.getByRole('button', { name: `Penjelasan: ${name}`, exact: true })
+    // .first(): di luar Saran tindakan (Defrost juga ada sebagai label jenis saran, di bawah kartu suhu)
+    const btn = page.getByRole('button', { name: `Penjelasan: ${name}`, exact: true }).first()
     await expect(btn).toBeVisible()
     await btn.click()
     const pop = page.getByRole('dialog').filter({ has: page.locator('p') }).last()

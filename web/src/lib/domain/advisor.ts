@@ -3,10 +3,11 @@ import {
   MAX_TRUCKS_PER_DAY, QUOTA_BUSY_THRESHOLD, TRANSPORT_COST_PER_CARTON_KM, TRUCK_COST_PER_HOUR,
 } from './constants'
 import { formatTanggal } from './dates'
+import { defrostMoves, type DefrostEntry } from './defrost'
 import { fefoStatus, type FefoStatus } from './fefo'
 import { slowestRoutes, stockAccuracy } from './kpi'
 
-export type AdviceKind = 'mutasi' | 'rute' | 'suhu' | 'kuota' | 'akurasi'
+export type AdviceKind = 'mutasi' | 'rute' | 'suhu' | 'defrost' | 'kuota' | 'akurasi'
 
 export type Advice = {
   kind: AdviceKind
@@ -20,7 +21,7 @@ export type Advice = {
   path?: string
   /** Hanya mutasi: batch yang disarankan (untuk stempel "hari lagi"). */
   batch?: { id: string; daysLeft: number; status: FefoStatus }
-  /** Hanya suhu: ruang yang menyimpang. */
+  /** Suhu: ruang yang menyimpang. Defrost: ruang yang jadwalnya digeser. */
   zone?: 'chilled' | 'frozen'
 }
 
@@ -48,10 +49,12 @@ export type AdvisorInput = {
   /** Slot terpakai per gudang × tanggal untuk 7 hari ke depan. */
   occupancyNext7: { warehouseCode: string; date: string; used: number }[]
   cycleCounts: { warehouseCode: string; skuCode: string; systemQty: number; physicalQty: number }[]
+  /** Jadwal defrost harian semua ruang; hanya ruang yang ada di `zones` yang dinilai. */
+  defrost?: DefrostEntry[]
 }
 
-const MAX_CARDS = 5
-const KIND_ORDER: Record<AdviceKind, number> = { mutasi: 0, suhu: 1, kuota: 2, rute: 3, akurasi: 4 }
+const MAX_CARDS = 6
+const KIND_ORDER: Record<AdviceKind, number> = { mutasi: 0, suhu: 1, defrost: 2, kuota: 3, rute: 4, akurasi: 5 }
 const DAY_MS = 86_400_000
 
 const dayNum = (d: string) => {
@@ -175,6 +178,33 @@ function suhu(input: AdvisorInput, name: (code: string) => string): Advice[] {
     }))
 }
 
+/**
+ * Defrost yang jatuh di jam bongkar truk: satu saran per ruang (bentrokan kedua masuk alasan).
+ * Rupiah = nilai semua stok di ruang itu, seperti saran suhu.
+ */
+function defrost(input: AdvisorInput, name: (code: string) => string): Advice[] {
+  const all = input.defrost ?? []
+  const out: Advice[] = []
+  for (const z of input.zones) {
+    const room = all.filter((e) => e.warehouseCode === z.warehouseCode && e.zone === z.zone)
+    const other = all.filter((e) => e.warehouseCode === z.warehouseCode && e.zone !== z.zone)
+    const moves = defrostMoves(room, other)
+    if (moves.length === 0) continue
+    const arrow = (m: { from: string; to: string | null }) => (m.to ? `${m.from} → ${m.to}` : `${m.from} ke luar jam bongkar`)
+    const [first, ...more] = moves
+    const also = more.map((m) => ` Jadwal ${m.from} juga bentrok → ${m.to ?? 'di luar jam bongkar'}.`).join('')
+    out.push({
+      kind: 'defrost',
+      warehouseCode: z.warehouseCode,
+      zone: z.zone,
+      title: `Geser defrost ruang ${z.zone} Gudang ${name(z.warehouseCode)} ${arrow(first)}`,
+      reason: `Bongkar truk membuka pintu cold room; defrost di jam itu membuat suhu mudah lepas.${also}`,
+      impactRp: Math.round(z.batchValueRp),
+    })
+  }
+  return out
+}
+
 function kuota(input: AdvisorInput, name: (code: string) => string): Advice[] {
   const out: Advice[] = []
   for (const w of input.warehouses) {
@@ -218,14 +248,14 @@ function akurasi(input: AdvisorInput, name: (code: string) => string): Advice[] 
   return out
 }
 
-/** Saran tindakan berbasis aturan, urut dampak Rupiah menurun, maks. 5 kartu. */
+/** Saran tindakan berbasis aturan, urut dampak Rupiah menurun, maks. 6 kartu. */
 export function buildAdvice(input: AdvisorInput): Advice[] {
   const wh = new Map(input.warehouses.map((w) => [w.code, w]))
   const name = (code: string) => wh.get(code)?.name ?? code
   const place = (code: string) => placeLabel('Gudang', name(code), wh.get(code)?.city)
   const n: Namer = { name, place }
   return [
-    ...mutasi(input, n), ...suhu(input, name), ...kuota(input, name), ...rute(input, n), ...akurasi(input, name),
+    ...mutasi(input, n), ...suhu(input, name), ...defrost(input, name), ...kuota(input, name), ...rute(input, n), ...akurasi(input, name),
   ]
     .sort((a, b) =>
       b.impactRp - a.impactRp

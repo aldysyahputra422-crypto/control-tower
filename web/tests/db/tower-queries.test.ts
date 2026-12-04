@@ -143,10 +143,32 @@ describe('getTowerData (baca saja)', () => {
     for (let i = 1; i < w.batches.length; i++) expect(w.batches[i - 1].expiry <= w.batches[i].expiry).toBe(true)
   })
 
-  it('advice: maks. 5, urut dampak, ikut filter gudang', async () => {
+  it('suhu 24 jam: bacaan tiap 10 menit s/d now, defrost Kejayan bentrok dengan jam bongkar', async () => {
+    const d = await getTowerData(base)
+    expect(d.temps24h.to).toBe(NOW.toISOString())
+    expect(d.temps24h.warehouses.map((w) => w.code)).toEqual(['KJY', 'SDA', 'MJK', 'SBY'])
+    for (const w of d.temps24h.warehouses) {
+      for (const r of w.rooms) {
+        expect(r.readings.length).toBeGreaterThanOrEqual(140)
+        expect(r.readings.every((x) => x.ts <= NOW.toISOString())).toBe(true)
+      }
+    }
+    const kjy = d.temps24h.warehouses[0]
+    expect(kjy.rooms.find((r) => r.zone === 'frozen')!.clashTimes).toEqual(['09.30', '14.00'])
+    expect(d.temps24h.warehouses.flatMap((w) => w.rooms).filter((r) => r.clashTimes.length)).toHaveLength(1)
+    // jam bongkar hari ini 08–11 dan kemarin 13–16 masuk sumbu (now 12.00)
+    expect(kjy.unloading.map((u) => u.window).sort()).toEqual(['08.00–11.00', '13.00–16.00'])
+    const adv = d.advice.find((a) => a.kind === 'defrost')!
+    expect(adv.title).toBe('Geser defrost ruang frozen Gudang Kejayan 09.30 → 11.30')
+    const sda = await getTowerData({ ...base, warehouse: 'SDA' })
+    expect(sda.temps24h.warehouses.map((w) => w.code)).toEqual(['SDA'])
+    expect(sda.advice.some((a) => a.kind === 'defrost')).toBe(false)
+  })
+
+  it('advice: maks. 6, urut dampak, ikut filter gudang', async () => {
     const all = await getTowerData(base)
     expect(all.advice.length).toBeGreaterThan(0)
-    expect(all.advice.length).toBeLessThanOrEqual(5)
+    expect(all.advice.length).toBeLessThanOrEqual(6)
     for (let i = 1; i < all.advice.length; i++) expect(all.advice[i - 1].impactRp).toBeGreaterThanOrEqual(all.advice[i].impactRp)
     const sda = await getTowerData({ ...base, warehouse: 'SDA' })
     expect(sda.advice.length).toBeGreaterThan(0)
