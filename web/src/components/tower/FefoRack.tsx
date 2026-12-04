@@ -12,6 +12,7 @@ import type { TowerData } from '@/lib/queries/tower'
 import { FEFO_META, TEMP_WORD, TERMS, ZONE_LABEL, batchAriaLabel, formatCelsius, tempNote, tempStatusWord } from '@/lib/tower-view'
 import type { DetailBatch } from './BatchDetail'
 import { FefoInteractive, type SkuCatalog, type WeekSummary } from './FefoInteractive'
+import { HELD_ARIA } from './lot-events'
 
 type Wh = TowerData['fefo'][number]
 
@@ -83,19 +84,22 @@ type Block = ReturnType<typeof layoutRow<Wh['batches'][number]>>[number]
  * Balok rak sebagai string HTML. Gaya di globals.css (.rk / .rk-btn per data-band); inline hanya posisi.
  * Detail batch dibaca klien dari data-* (+ katalog SKU kecil) saat diklik: tidak ada array batch di props klien.
  */
-function blocksHtml(blocks: Block[], wh: string): string {
+function blocksHtml(blocks: Block[], wh: string, held: Set<string>): string {
   return blocks.map((k, i) => {
     const b = k.batch
     return `<li class="rk" data-w="${k.band}" style="left:${pct(k.x)};bottom:${3 + k.stack * PITCH}px">`
       + `<button type="button" class="rk-btn" data-batch="${esc(b.id)}" data-band="${k.band}" data-bin="${k.bin}"`
       + ` data-stack="${k.stack}" data-wh="${esc(wh)}" data-sku="${esc(b.skuCode)}" data-qty="${b.qtyCartons}"`
-      + ` data-days="${b.daysLeft}"${b.damaged ? ' data-dmg="1"' : ''} tabindex="${i === 0 ? 0 : -1}"`
-      + ` aria-label="${esc(batchAriaLabel(b))}" aria-haspopup="dialog" aria-expanded="false"></button></li>`
+      + ` data-days="${b.daysLeft}" data-lot="${esc(b.lotCode)}"${b.damaged ? ' data-dmg="1"' : ''}${held.has(b.lotCode) ? ' data-held="1"' : ''}`
+      + ` tabindex="${i === 0 ? 0 : -1}" aria-label="${esc(batchAriaLabel(b))}${held.has(b.lotCode) ? HELD_ARIA : ''}"`
+      + ` aria-haspopup="dialog" aria-expanded="false"></button></li>`
   }).join('')
 }
 
 /** `first`: baris teratas menjadi sasaran tur (rak + suhu). */
-function RackRow({ row, trackH, first }: { row: ReturnType<typeof rackSummary>['rows'][number]; trackH: number; first?: boolean }) {
+function RackRow({ row, trackH, first, held }: {
+  row: ReturnType<typeof rackSummary>['rows'][number]; trackH: number; first?: boolean; held: Set<string>
+}) {
   const w = row.wh as Wh
   const blocks = layoutRow(w.batches)
   return (
@@ -127,7 +131,7 @@ function RackRow({ row, trackH, first }: { row: ReturnType<typeof rackSummary>['
             <ul
               aria-label={`Batch di Gudang ${w.name}, urut sisa umur`}
               className="absolute inset-0"
-              dangerouslySetInnerHTML={{ __html: blocksHtml(blocks, w.code) }}
+              dangerouslySetInnerHTML={{ __html: blocksHtml(blocks, w.code, held) }}
             />
           ) : (
             <p className="absolute inset-0 grid place-items-center text-[13px] text-muted">Belum ada stok tercatat di gudang ini.</p>
@@ -173,9 +177,15 @@ function RackRow({ row, trackH, first }: { row: ReturnType<typeof rackSummary>['
 }
 
 /** Panel "Rak FEFO per gudang": tiap gudang = satu rak, tiap batch = satu balok di posisi sisa umurnya. */
-export function FefoRack({ fefo, today, className = '' }: { fefo: TowerData['fefo']; today: string; className?: string }) {
+export function FefoRack({ fefo, today, heldLots = [], className = '' }: {
+  fefo: TowerData['fefo']; today: string; heldLots?: string[]; className?: string
+}) {
   const sum = rackSummary(fefo)
-  const all: DetailBatch[] = fefo.flatMap((w) => w.batches.map((b) => ({ ...b, warehouseName: w.name, warehouseCode: w.code })))
+  const held = new Set(heldLots)
+  const all: DetailBatch[] = fefo.flatMap((w) => w.batches.map((b) => ({
+    ...b, warehouseName: w.name, warehouseCode: w.code, held: held.has(b.lotCode),
+  })))
+  const heldInfo = heldLots.map((lotCode) => ({ lotCode, batches: all.filter((b) => b.lotCode === lotCode).length })).filter((h) => h.batches > 0)
   const wk = weekList(all)
   // ke klien hanya ringkasan + ≤ 10 baris yang langsung tampil; sisanya dibaca dari data-* balok bila diminta
   const week: WeekSummary = {
@@ -223,7 +233,7 @@ export function FefoRack({ fefo, today, className = '' }: { fefo: TowerData['fef
           Belum ada data stok untuk filter ini.
         </p>
       ) : (
-        <FefoInteractive names={names} skus={skus} today={today} week={week} style={RACK_VARS}>
+        <FefoInteractive names={names} skus={skus} today={today} week={week} heldLots={heldInfo} style={RACK_VARS}>
           {/* relative: teks sr-only (absolute) di dalam rak ikut terpotong scroller, tidak melebarkan halaman HP */}
           <div className="relative -mx-1 overflow-x-auto px-1 pb-1">
             <div className="min-w-[560px]">
@@ -289,7 +299,7 @@ export function FefoRack({ fefo, today, className = '' }: { fefo: TowerData['fef
                 </div>
               </div>
               {/* Suspense per rak: hidrasi per gudang dalam task terpisah */}
-              {sum.rows.map((r, i) => <Suspense key={r.code}><RackRow row={r} trackH={trackH} first={i === 0} /></Suspense>)}
+              {sum.rows.map((r, i) => <Suspense key={r.code}><RackRow row={r} trackH={trackH} first={i === 0} held={held} /></Suspense>)}
             </div>
           </div>
           <div className="flex flex-col gap-1 border-t border-hairline pt-3 text-[12px] leading-4 text-muted sm:flex-row sm:items-center sm:justify-between">

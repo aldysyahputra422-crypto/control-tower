@@ -1,6 +1,6 @@
 'use client'
 
-import { createContext, useContext, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { Check, Clock } from 'lucide-react'
 import {
   STEP_WORD, formatActionTime, handledCount, statusOf, stepsOf, type AdviceLogEntry, type AdviceStep,
@@ -83,8 +83,41 @@ export function AdviceCount() {
   )
 }
 
-const smallBtn = 'inline-flex h-8 items-center whitespace-nowrap rounded-control bg-card px-3 text-[12px] font-medium text-ink ring-1 ring-hairline-strong ring-inset transition-colors hover:bg-raised disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink'
-const primaryBtn = 'inline-flex h-8 items-center whitespace-nowrap rounded-control bg-ink px-3 text-[12px] font-medium text-white transition-colors hover:bg-[#2a2d31] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink'
+export const smallBtn = 'inline-flex h-8 items-center whitespace-nowrap rounded-control bg-card px-3 text-[12px] font-medium text-ink ring-1 ring-hairline-strong ring-inset transition-colors hover:bg-raised disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink'
+export const primaryBtn = 'inline-flex h-8 items-center whitespace-nowrap rounded-control bg-ink px-3 text-[12px] font-medium text-white transition-colors hover:bg-[#2a2d31] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink'
+
+/** Pilih pelaksana (radio) + Simpan / Batal; Esc membatalkan. Dipakai saran tindakan dan tahan lot. */
+export function ExecutorChooser({ legend, executors, pick, onPick, onConfirm, onCancel, disabled, firstRef }: {
+  legend: string; executors: ExecutorOption[]; pick: string; onPick: (id: string) => void
+  onConfirm: () => void; onCancel: () => void; disabled?: boolean; firstRef?: RefObject<HTMLInputElement | null>
+}) {
+  const id = useId()
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') { e.preventDefault(); onCancel() }
+  }
+  return (
+    <fieldset onKeyDown={onKey} className="min-w-0">
+      <legend className="text-[12px] leading-4 font-medium text-ink">{legend}</legend>
+      <div className="mt-1.5 flex flex-col gap-1">
+        {executors.map((e, i) => (
+          <label key={e.id} className="flex cursor-pointer items-center gap-2 text-[13px] leading-5 text-ink-2 has-checked:text-ink">
+            <input
+              ref={i === 0 ? firstRef : undefined}
+              type="radio" name={`pelaksana-${id}`} value={e.id} checked={pick === e.id}
+              onChange={() => onPick(e.id)}
+              className="size-4 accent-ink"
+            />
+            {e.label}
+          </label>
+        ))}
+      </div>
+      <div className="mt-2 flex flex-wrap gap-1.5">
+        <button type="button" onClick={onConfirm} disabled={disabled || !pick} className={primaryBtn}>Simpan</button>
+        <button type="button" onClick={onCancel} className={smallBtn}>Batal</button>
+      </div>
+    </fieldset>
+  )
+}
 
 /** Baris status di bawah satu saran: belum → pilih pelaksana → dikerjakan → selesai, dengan riwayat ringkas. */
 export function AdviceStatus({ adviceKey, executors, title }: { adviceKey: string; executors: ExecutorOption[]; title: string }) {
@@ -96,7 +129,6 @@ export function AdviceStatus({ adviceKey, executors, title }: { adviceKey: strin
   const doneBtn = useRef<HTMLButtonElement>(null)
   const line = useRef<HTMLParagraphElement>(null)
   const firstRadio = useRef<HTMLInputElement>(null)
-  const id = useId()
 
   const status = statusOf(log, adviceKey)
   const steps = stepsOf(log, adviceKey)
@@ -128,34 +160,15 @@ export function AdviceStatus({ adviceKey, executors, title }: { adviceKey: strin
     focusNext.current = true
     await record(adviceKey, 'selesai', { id: first.actor, label: first.actorLabel })
   }
-  const onKey = (e: KeyboardEvent) => {
-    if (e.key === 'Escape') { e.preventDefault(); cancel() }
-  }
 
   const Icon = status === 'selesai' ? Check : Clock
   return (
     <div data-testid="advice-status" data-state={status ?? 'belum'} data-key={adviceKey} className="mt-2.5 border-t border-dashed border-hairline pt-2">
       {choosing ? (
-        <fieldset onKeyDown={onKey} className="min-w-0">
-          <legend className="text-[12px] leading-4 font-medium text-ink">Siapa yang mengerjakan?</legend>
-          <div className="mt-1.5 flex flex-col gap-1">
-            {executors.map((e, i) => (
-              <label key={e.id} className="flex cursor-pointer items-center gap-2 text-[13px] leading-5 text-ink-2 has-checked:text-ink">
-                <input
-                  ref={i === 0 ? firstRadio : undefined}
-                  type="radio" name={`pelaksana-${id}`} value={e.id} checked={pick === e.id}
-                  onChange={() => setPick(e.id)}
-                  className="size-4 accent-ink"
-                />
-                {e.label}
-              </label>
-            ))}
-          </div>
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            <button type="button" onClick={confirm} disabled={locked || !pick} className={primaryBtn}>Simpan</button>
-            <button type="button" onClick={cancel} className={smallBtn}>Batal</button>
-          </div>
-        </fieldset>
+        <ExecutorChooser
+          legend="Siapa yang mengerjakan?" executors={executors} pick={pick} onPick={setPick}
+          onConfirm={confirm} onCancel={cancel} disabled={locked} firstRef={firstRadio}
+        />
       ) : (
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
           <p ref={line} tabIndex={-1} className="flex min-w-0 items-start gap-1.5 text-[12px] leading-4 outline-none">

@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
-import { ArrowRight, ChevronRight } from 'lucide-react'
+import { ArrowRight, ChevronRight, Lock } from 'lucide-react'
 import { BandList, type BandSel } from './BandList'
 import { ListRow } from './BatchListRow'
 import { Stamp } from '@/components/ui/Stamp'
@@ -11,6 +11,7 @@ import { addDays } from '@/lib/domain/dates'
 import { formatDateShort, formatRupiah } from '@/lib/format'
 import { TERMS, ZONE_LABEL, batchTag, type ZoneName } from '@/lib/tower-view'
 import { BatchDetail, type DetailBatch } from './BatchDetail'
+import { LOT_HOLD_EVENT, markRack, trackLot, type LotHoldDetail } from './lot-events'
 
 /** Ringkasan "Tangani minggu ini" dari server: hanya ≤ 10 baris yang langsung tampil. */
 export type WeekSummary = {
@@ -37,6 +38,7 @@ function readBatch(el: HTMLElement, { names, skus, today }: Ctx): DetailBatch {
     id: d.batch!, skuCode: d.sku!, skuName: sku?.name ?? d.sku!, zone: sku?.zone ?? 'chilled', qtyCartons: qty,
     unitCostRp: sku?.cost ?? 0, expiry: addDays(today, days), daysLeft: days, damaged: d.dmg === '1',
     status: d.band as FefoStatus, valueRp: qty * (sku?.cost ?? 0), warehouseName: names[code] ?? code, warehouseCode: code,
+    lotCode: d.lot ?? '', held: d.held === '1',
   }
 }
 
@@ -79,8 +81,11 @@ function onArrow(e: KeyboardEvent<HTMLDivElement>) {
  * Klien tipis di atas rak yang dirender server: delegasi klik/keyboard pada `[data-batch]`, callout ber-stempel
  * di samping balok, daftar "Tangani minggu ini" (fallback keyboard untuk balok kecil), dan dialog detail batch.
  */
-export function FefoInteractive({ names, skus, today, week, style, children }: {
-  names: Record<string, string>; skus: SkuCatalog; today: string; week: WeekSummary; style?: CSSProperties; children: ReactNode
+export function FefoInteractive({ names, skus, today, week, heldLots, style, children }: {
+  names: Record<string, string>; skus: SkuCatalog; today: string; week: WeekSummary
+  /** Lot yang ditahan sesi ini (dari server) dengan jumlah balok yang terlihat di rak. */
+  heldLots: { lotCode: string; batches: number }[]
+  style?: CSSProperties; children: ReactNode
 }) {
   const wrap = useRef<HTMLDivElement>(null)
   const callout = useRef<HTMLDivElement>(null)
@@ -100,6 +105,40 @@ export function FefoInteractive({ names, skus, today, week, style, children }: {
     () => [...(wrap.current?.querySelectorAll<HTMLElement>('[data-batch]') ?? [])].map((el) => readBatch(el, ctx)),
     [ctx],
   )
+
+  const [held, setHeld] = useState(heldLots)
+  const tracking = useRef(false)
+
+  // kartu lot menahan / melepas lot: tandai balok langsung di DOM rak, perbarui callout & catatan di bawah rak
+  useEffect(() => {
+    const onHold = (e: Event) => {
+      const { lotCode, held: on } = (e as CustomEvent<LotHoldDetail>).detail
+      const w = wrap.current
+      if (!w) return
+      markRack(w, lotCode, on)
+      const n = w.querySelectorAll(`[data-batch][data-lot="${CSS.escape(lotCode)}"]`).length
+      setHeld((cur) => [...cur.filter((x) => x.lotCode !== lotCode), ...(on ? [{ lotCode, batches: n }] : [])])
+      setOpen((cur) => (cur && cur.b.lotCode === lotCode ? { ...cur, b: { ...cur.b, held: on } } : cur))
+      setDetail((cur) => (cur && cur.lotCode === lotCode ? { ...cur, held: on } : cur))
+    }
+    window.addEventListener(LOT_HOLD_EVENT, onHold)
+    return () => window.removeEventListener(LOT_HOLD_EVENT, onHold)
+  }, [])
+
+  /** "Lacak lot ini": tutup callout/dialog tanpa mengembalikan fokus ke rak, lalu kartu lot mengambil alih. */
+  const track = useCallback((lotCode: string) => {
+    tracking.current = true
+    detailOpen.current = false
+    setDetail(null)
+    setOpen((cur) => {
+      if (cur) block(cur.id)?.setAttribute('aria-expanded', 'false')
+      return null
+    })
+    requestAnimationFrame(() => {
+      trackLot(lotCode)
+      setTimeout(() => { tracking.current = false }, 300)
+    })
+  }, [block])
 
   const place = useCallback((id: string) => {
     const el = block(id)
@@ -208,6 +247,21 @@ export function FefoInteractive({ names, skus, today, week, style, children }: {
       }}
     >
       {children}
+
+      {held.length ? (
+        <p data-testid="rack-held-note" className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] leading-4 text-ink-2">
+          <span aria-hidden className="rk-held-sample" />
+          <span>
+            <span className="font-medium text-ink">Ditahan</span> di sesi ini:{' '}
+            {held.map((h, i) => (
+              <span key={h.lotCode}>
+                {i ? ', ' : ''}lot <span className="font-mono">{h.lotCode}</span> <span className="tabular-nums">({h.batches} batch)</span>
+              </span>
+            ))}
+            . Jangan kirim sampai tahanan dilepas.
+          </span>
+        </p>
+      ) : null}
 
       {/* Tangani minggu ini: selalu terlihat, fallback keyboard untuk balok kecil */}
       <section data-tour="minggu" aria-labelledby="minggu-title" className="mt-6 grid gap-x-6 gap-y-4 border-t border-hairline pt-5 lg:grid-cols-[216px_minmax(0,1fr)]">
@@ -324,6 +378,25 @@ export function FefoInteractive({ names, skus, today, week, style, children }: {
               Lihat detail <ArrowRight aria-hidden size={16} strokeWidth={1.5} />
             </button>
           </div>
+          {b.lotCode ? (
+            <div className="mt-1.5 flex items-center justify-between gap-2 border-t border-hairline pt-1.5 text-[12px] leading-4">
+              <span data-testid="callout-lot" className="min-w-0 text-muted">
+                Lot <span className="font-mono text-ink-2">{b.lotCode}</span>
+                {b.held ? (
+                  <span className="ml-1.5 inline-flex items-center gap-1 font-medium text-ink">
+                    <Lock aria-hidden size={12} strokeWidth={2} />Ditahan
+                  </span>
+                ) : null}
+              </span>
+              <a
+                href="#lot"
+                onClick={(e) => { e.preventDefault(); track(b.lotCode) }}
+                className="-mr-1.5 shrink-0 rounded-control px-1.5 py-1 font-medium text-ink underline decoration-hairline-strong underline-offset-2 hover:decoration-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ink"
+              >
+                Lacak lot ini
+              </a>
+            </div>
+          ) : null}
         </div>
       ) : null}
 
@@ -344,9 +417,11 @@ export function FefoInteractive({ names, skus, today, week, style, children }: {
       />
       <BatchDetail
         batch={detail}
+        onTrack={track}
         onClose={() => {
           detailOpen.current = false
           setDetail(null)
+          if (tracking.current) return
           if (callout.current) callout.current.focus()
           else opener.current?.focus()
         }}

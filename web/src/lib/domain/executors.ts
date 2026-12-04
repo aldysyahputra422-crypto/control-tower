@@ -3,17 +3,17 @@ import type { Advice, AdviceKind } from './advisor'
 /** Pelaksana fiktif untuk log saran. Nama dan jabatan contoh, bukan orang sungguhan. */
 export type Executor = { id: string; name: string; role: string; place: string }
 
-type Role = 'admin' | 'kepala' | 'coldroom'
+type Role = 'admin' | 'kepala' | 'coldroom' | 'qa'
 
 const ROLE: Record<Role, string> = {
-  admin: 'Admin Gudang', kepala: 'Kepala Gudang', coldroom: 'Supervisor Cold Room',
+  admin: 'Admin Gudang', kepala: 'Kepala Gudang', coldroom: 'Supervisor Cold Room', qa: 'Supervisor QA',
 }
 
 const SITES: Record<string, { place: string; people: Record<Role, string> }> = {
-  KJY: { place: 'Kejayan', people: { admin: 'Lina', kepala: 'Wahyu', coldroom: 'Eko' } },
-  SDA: { place: 'Sidoarjo', people: { admin: 'Rina', kepala: 'Hendra', coldroom: 'Agus' } },
-  MJK: { place: 'Mojokerto', people: { admin: 'Siti', kepala: 'Joko', coldroom: 'Fajar' } },
-  SBY: { place: 'Surabaya', people: { admin: 'Dewi', kepala: 'Bambang', coldroom: 'Yoga' } },
+  KJY: { place: 'Kejayan', people: { admin: 'Lina', kepala: 'Wahyu', coldroom: 'Eko', qa: 'Nur' } },
+  SDA: { place: 'Sidoarjo', people: { admin: 'Rina', kepala: 'Hendra', coldroom: 'Agus', qa: 'Andi' } },
+  MJK: { place: 'Mojokerto', people: { admin: 'Siti', kepala: 'Joko', coldroom: 'Fajar', qa: 'Rudi' } },
+  SBY: { place: 'Surabaya', people: { admin: 'Dewi', kepala: 'Bambang', coldroom: 'Yoga', qa: 'Tari' } },
 }
 
 /** Kantor pusat yang mengatur armada dan jadwal kirim pabrik. */
@@ -44,6 +44,16 @@ const ROLES: Record<AdviceKind, Role[]> = {
 export function executorsFor(a: Pick<Advice, 'kind' | 'warehouseCode'>): Executor[] {
   const local = ROLES[a.kind].map((r) => site(a.warehouseCode, r)).filter((e): e is Executor => e !== null)
   return a.kind === 'rute' || a.kind === 'kuota' ? [...CENTRAL, ...local] : local
+}
+
+/**
+ * Penahan lot: Supervisor QA tiap gudang yang menyimpan lot itu, lalu Kepala Gudang tempat stok terbanyak.
+ * `codes` urut karton terbanyak dulu; pilihan pertama = bawaan.
+ */
+export function lotExecutors(codes: string[]): Executor[] {
+  const qa = codes.map((c) => site(c, 'qa')).filter((e): e is Executor => e !== null)
+  const head = codes.length ? site(codes[0], 'kepala') : null
+  return head ? [...qa, head] : qa
 }
 
 const ALL = new Map<string, Executor>([

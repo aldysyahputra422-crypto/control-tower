@@ -20,6 +20,7 @@ import { FefoRack } from '@/components/tower/FefoRack'
 import { TempChart24 } from '@/components/tower/TempChart24'
 import { AdvisorList } from '@/components/tower/AdvisorList'
 import { GateInLog } from '@/components/tower/GateInLog'
+import { LotCard } from '@/components/tower/LotCard'
 import { PanelBoundary } from '@/components/tower/PanelBoundary'
 import { changeBadge } from '@/lib/change'
 import { DEMURRAGE_COST_PER_NIGHT, WAREHOUSE_ORDER } from '@/lib/domain/constants'
@@ -34,6 +35,8 @@ import { getScope } from '@/lib/session'
 import { listAdviceActions, withLabel } from '@/lib/advice/service'
 import type { AdviceLogEntry } from '@/lib/advice/view'
 import { ensureSeeded } from '@/lib/demo/ensure-seeded'
+import { listLotHolds, searchLots } from '@/lib/lots/service'
+import type { LotSearchResult } from '@/lib/lots/view'
 
 const DEMO_TRY_WAREHOUSE = 'KJY'
 
@@ -64,13 +67,16 @@ function Header({ children }: { children?: React.ReactNode }) {
 const FEFO_CLS = 'md:order-4 md:col-span-2 xl:order-none xl:col-span-12'
 const SUHU_CLS = 'md:order-5 md:col-span-2 xl:order-none xl:col-span-12'
 const ADVISOR_CLS = 'md:order-6 md:col-span-2 xl:order-none xl:col-span-12'
-const GATE_CLS = 'md:order-7 md:col-span-2 xl:order-none xl:col-span-12'
+const LOT_CLS = 'md:order-7 md:col-span-2 xl:order-none xl:col-span-12'
+const GATE_CLS = 'md:order-8 md:col-span-2 xl:order-none xl:col-span-12'
 
 /**
  * Tiap panel dibungkus <Suspense> (tanpa fallback, tidak pernah menunggu): batas ini membuat React menghidrasi
  * panel satu per satu dalam task terpisah, bukan satu task panjang untuk seluruh dasbor (TBT di HP).
  */
-function Dashboard({ d, demo, adviceLog }: { d: TowerData; demo: boolean; adviceLog: AdviceLogEntry[] }) {
+type LotState = { heldLots: string[]; initial: LotSearchResult | null; query: string }
+
+function Dashboard({ d, demo, adviceLog, lot }: { d: TowerData; demo: boolean; adviceLog: AdviceLogEntry[]; lot: LotState }) {
   const { kpi } = d
   const periodLabel = `${formatDateShort(d.period.from)} – ${formatDateShort(d.period.to)}`
   const accChange = changeBadge(kpi.stockAccuracy, kpi.prev.stockAccuracy, { mode: 'points', better: 'up' })
@@ -198,7 +204,7 @@ function Dashboard({ d, demo, adviceLog }: { d: TowerData; demo: boolean; advice
 
       <Suspense>
       <PanelBoundary title="Rak FEFO per gudang" className={FEFO_CLS}>
-        <FefoRack fefo={d.fefo} today={d.today} className={FEFO_CLS} />
+        <FefoRack fefo={d.fefo} today={d.today} heldLots={lot.heldLots} className={FEFO_CLS} />
       </PanelBoundary>
       </Suspense>
       <Suspense>
@@ -212,6 +218,11 @@ function Dashboard({ d, demo, adviceLog }: { d: TowerData; demo: boolean; advice
           advice={d.advice} warehouses={d.warehouses} fefo={d.fefo}
           log={adviceLog} today={d.today} filters={d.filters} className={ADVISOR_CLS}
         />
+      </PanelBoundary>
+      </Suspense>
+      <Suspense>
+      <PanelBoundary title="Lacak & tahan lot" className={LOT_CLS}>
+        <LotCard initial={lot.initial} initialQuery={lot.query} today={d.today} className={LOT_CLS} />
       </PanelBoundary>
       </Suspense>
       <Suspense>
@@ -229,12 +240,17 @@ function Dashboard({ d, demo, adviceLog }: { d: TowerData; demo: boolean; advice
 async function Tower({ searchParams }: { searchParams: SP }) {
   await connection() // tanggal WIB, cookie sandbox & DB dibaca per permintaan; tidak pernah di-cache lintas pengunjung
   await ensureSeeded()
-  const filters = parseTowerFilters(await searchParams)
+  const sp = await searchParams
+  const filters = parseTowerFilters(sp)
   const scope = await getScope()
   const today = todayWIB()
   const d = await getTowerData({ scope, ...filters, today })
   const adviceLog = (await listAdviceActions(scope)).map(withLabel)
-  return <Dashboard d={d} demo={process.env.DEMO_MODE === 'true'} adviceLog={adviceLog} />
+  const heldLots = (await listLotHolds(scope)).map((h) => h.lotCode)
+  // ?lot=<kode lot / batch>: kartu lot langsung terbuka dengan hasilnya (tautan yang dibagikan, tangkapan layar)
+  const q = typeof sp.lot === 'string' ? sp.lot.slice(0, 60) : ''
+  const initial = q ? await searchLots(q, { scope, today }) : null
+  return <Dashboard d={d} demo={process.env.DEMO_MODE === 'true'} adviceLog={adviceLog} lot={{ heldLots, initial, query: initial ? q : '' }} />
 }
 
 /** Filter butuh searchParams + daftar gudang: Suspense sendiri, supaya judul ada di shell statis. */
@@ -269,6 +285,7 @@ function TowerSkeleton() {
       <div className={`${block} h-[880px] ${FEFO_CLS}`} />
       <div className={`${block} h-[420px] ${SUHU_CLS}`} />
       <div className={`${block} h-[300px] ${ADVISOR_CLS}`} />
+      <div className={`${block} h-[260px] ${LOT_CLS}`} />
       <div className={`${block} h-[520px] ${GATE_CLS}`} />
     </div>
   )

@@ -261,3 +261,10 @@ body {
   }
   .ct-tour .driver-popover-arrow { display: none; }
 }
+
+/* Lot ditahan (kartu "Lacak & tahan lot"): garis tepi tinta di balok, contoh kecil di catatan bawah rak. */
+.rk-btn[data-held]::before { outline: 1.5px solid var(--color-ink); outline-offset: 1px; }
+.rk-held-sample {
+  display: inline-block; width: 16px; height: 9px; border-radius: 2px; background: var(--color-kritis);
+  outline: 1.5px solid var(--color-ink); outline-offset: 1px; margin: 0 2px;
+}

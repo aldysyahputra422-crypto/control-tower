@@ -3,7 +3,7 @@ import { TOUR_SEEN_KEY, skipTour } from './helpers'
 
 /** Tombol "?" yang tersisa di dasbor: hanya istilah yang tak punya padanan awam di judul. */
 /** Tombol "?" tetap di kartu; label jenis di Saran tindakan menambah istilah menurut saran yang tampil. */
-const INFO = ['Value at Risk', 'Nilai waspada', 'Akurasi stok', 'Lead time', 'Demurrage', 'Rak FEFO', 'Defrost', 'Log Gate-In']
+const INFO = ['Value at Risk', 'Nilai waspada', 'Akurasi stok', 'Lead time', 'Demurrage', 'Rak FEFO', 'Defrost', 'Lot', 'Log Gate-In']
 
 test.beforeEach(async ({ page }, info) => {
   if (!info.title.startsWith('tur:')) await skipTour(page)

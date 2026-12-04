@@ -81,6 +81,8 @@ export type TowerData = {
     batches: {
       id: string; skuCode: string; skuName: string; zone: Zone; qtyCartons: number; unitCostRp: number
       expiry: string; daysLeft: number; damaged: boolean; status: FefoStatus; valueRp: number
+      /** Lot produksi (bisa tersebar di beberapa gudang). */
+      lotCode: string
     }[]
   }[]
   advice: Advice[]
@@ -234,7 +236,7 @@ export async function getTowerData(args: TowerArgs): Promise<TowerData> {
       id: b.id, warehouseCode: b.warehouseCode, skuCode: b.skuCode, skuName: s.name, zone: s.zone as Zone,
       qtyCartons: b.qtyCartons, unitCostRp: s.unitCostRp, expiry: b.expiryDate,
       daysLeft: dayNum(b.expiryDate) - dayNum(today), damaged: b.damaged,
-      status: fefoStatus(b.expiryDate, today, b.damaged), valueRp: b.qtyCartons * s.unitCostRp,
+      status: fefoStatus(b.expiryDate, today, b.damaged), valueRp: b.qtyCartons * s.unitCostRp, lotCode: b.lotCode,
     }]
   }).sort((a, b) => (a.expiry < b.expiry ? -1 : a.expiry > b.expiry ? 1 : a.id < b.id ? -1 : 1))
   const scopedBatches = batches.filter((b) => matchWh(b.warehouseCode))
@@ -263,7 +265,7 @@ export async function getTowerData(args: TowerArgs): Promise<TowerData> {
       status: zones.some((z) => z.status === 'menyimpang') ? 'menyimpang' : 'normal',
       batches: scopedBatches.filter((b) => b.warehouseCode === w.code).map((b) => ({
         id: b.id, skuCode: b.skuCode, skuName: b.skuName, zone: b.zone, qtyCartons: b.qtyCartons, unitCostRp: b.unitCostRp,
-        expiry: b.expiry, daysLeft: b.daysLeft, damaged: b.damaged, status: b.status, valueRp: b.valueRp,
+        expiry: b.expiry, daysLeft: b.daysLeft, damaged: b.damaged, status: b.status, valueRp: b.valueRp, lotCode: b.lotCode,
       })),
     }
   })

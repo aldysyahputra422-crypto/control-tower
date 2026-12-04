@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef } from 'react'
+import { Lock } from 'lucide-react'
 import type { FefoStatus } from '@/lib/domain/fefo'
 import { formatTanggal } from '@/lib/domain/dates'
 import { formatRupiah } from '@/lib/format'
@@ -11,6 +12,8 @@ export type DetailBatch = {
   id: string; skuCode: string; skuName: string; zone: ZoneName; qtyCartons: number; unitCostRp: number
   expiry: string; daysLeft: number; damaged: boolean; status: FefoStatus; valueRp: number; warehouseName: string
   warehouseCode: string
+  /** Lot produksi; held = lot ini ditahan di sesi ini. */
+  lotCode: string; held: boolean
 }
 
 const TAG_INK: Record<FefoStatus, string> = {
@@ -25,7 +28,9 @@ const ADVICE: Record<FefoStatus, string> = {
 }
 
 /** Detail satu batch FEFO sebagai dialog modal (Esc / tombol Tutup / klik latar menutup). */
-export function BatchDetail({ batch, onClose }: { batch: DetailBatch | null; onClose: () => void }) {
+export function BatchDetail({ batch, onClose, onTrack }: {
+  batch: DetailBatch | null; onClose: () => void; onTrack?: (lotCode: string) => void
+}) {
   const ref = useRef<HTMLDialogElement>(null)
 
   useEffect(() => {
@@ -66,6 +71,25 @@ export function BatchDetail({ batch, onClose }: { batch: DetailBatch | null; onC
           <p className="mt-0.5 text-[13px] text-muted">
             Batch <span className="font-mono text-ink">{b.id}</span> · SKU {b.skuCode} · Gudang {b.warehouseName}
           </p>
+          {b.lotCode ? (
+            <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted">
+              <span>Lot <span className="font-mono text-ink-2">{b.lotCode}</span></span>
+              {b.held ? (
+                <span data-testid="detail-held" className="inline-flex items-center gap-1 font-medium text-ink">
+                  <Lock aria-hidden size={13} strokeWidth={2} />Ditahan · jangan kirim
+                </span>
+              ) : null}
+              {onTrack ? (
+                <a
+                  href="#lot"
+                  onClick={(e) => { e.preventDefault(); onTrack(b.lotCode) }}
+                  className="font-medium text-ink underline decoration-hairline-strong underline-offset-2 hover:decoration-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+                >
+                  Lacak lot ini
+                </a>
+              ) : null}
+            </p>
+          ) : null}
 
           <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-4 border-t border-hairline pt-5 text-[14px]">
             <div>
