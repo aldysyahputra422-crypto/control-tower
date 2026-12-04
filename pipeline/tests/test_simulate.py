@@ -375,14 +375,20 @@ def test_batch_lot_columns(tables):
 
     b = tables["batches"]
     assert b.lot_code.notna().all() and b.factory_code.isin(list(FACTORIES)).all()
-    assert b.lot_code.str.fullmatch(r"(PDN|GRS)-\d{6}-[A-Z]{3}").all()
+    assert b.lot_code.str.fullmatch(r"(PDN|GRS)-[A-Z]{3}-\d{3}").all()
     assert (b.lot_code.str[:3] == b.factory_code).all()
-    assert (b.lot_code.str[4:10] == pd.to_datetime(b.received_date).dt.strftime("%y%m%d")).all()
+    # kode tanpa tanggal; satu kode = satu (pabrik, SKU, tanggal produksi), nomor urut naik menurut tanggal
+    per_key = b.groupby("lot_code").received_date.nunique()
+    assert (per_key == 1).all()
+    first = b.groupby("lot_code").agg(f=("factory_code", "first"), s=("sku_code", "first"), r=("received_date", "first"))
+    for (_, _), g in first.groupby(["f", "s"]):
+        g = g.sort_values("r")
+        assert list(g.index.str[-3:].astype(int)) == list(range(1, len(g) + 1))
     # satu lot = satu SKU, satu pabrik, satu tanggal produksi → satu tanggal kedaluwarsa
     per_lot = b.groupby("lot_code").agg(sku=("sku_code", "nunique"), exp=("expiry_date", "nunique"))
     assert (per_lot.sku == 1).all() and (per_lot.exp == 1).all()
     # kode pendek SKU unik
-    assert b.groupby(b.lot_code.str[-3:]).sku_code.nunique().max() == 1
+    assert b.groupby(b.lot_code.str[4:7]).sku_code.nunique().max() == 1
     # lot tersebar: beberapa lot ada di ≥ 2 gudang
     spread = b.groupby("lot_code").warehouse_code.nunique()
     assert (spread >= 2).sum() >= 5, spread[spread >= 2]

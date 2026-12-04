@@ -14,7 +14,7 @@ import { FEFO_META } from '@/lib/tower-view'
 import { ExecutorChooser, primaryBtn, smallBtn } from './AdviceActions'
 import { LOT_TRACK_EVENT, announceHold, takePendingTrack } from './lot-events'
 
-const EXAMPLES = ['B-0078', 'GRS-261016-YGS', 'yoghurt stroberi']
+const EXAMPLES = ['B-0078', 'GRS-YGS-001', 'yoghurt stroberi']
 
 /** '16 Okt 2026' (tanpa nama hari). */
 const fullDate = (d: string) => formatTanggal(d).split(', ')[1]
@@ -186,7 +186,7 @@ function LotListRow({ l, onOpen }: { l: LotListItem; onOpen: (lotCode: string) =
           {l.cartons} karton <span className="text-muted">· {l.warehouses} gudang</span>
         </span>
         <span className="min-w-0 text-[12px] leading-4 text-ink-2 md:order-2 md:text-[13px]">
-          {l.skuName} <span className="text-muted">· {l.factoryName}{l.productionDate ? ` · produksi ${formatDateShort(l.productionDate)}` : ''}</span>
+          {l.skuName} <span className="text-muted">· {l.factoryName} · produksi {formatDateShort(l.productionDate)}</span>
         </span>
         <span className="flex items-center justify-end gap-1.5 text-[12px] leading-4 text-ink-2 tabular-nums md:order-4 md:justify-start md:text-[13px]">
           <StatusSwatch s={l.status} />{FEFO_META[l.status].word} · exp {formatDateShort(l.expiry)}
@@ -208,7 +208,7 @@ function LotResult({ lot, ms, today, onHold }: {
           <p data-testid="lot-head" className="text-[14px] leading-6 text-ink-2">
             <span className="font-medium text-ink">Lot <span className="font-mono">{lot.lotCode}</span></span>
             {' · '}{lot.factory.name}
-            {lot.productionDate ? ` · produksi ${fullDate(lot.productionDate)}` : ''}
+            {` · produksi ${fullDate(lot.productionDate)}`}
             {' · '}<span className="text-ink">{lot.sku.name}</span>
             {' · '}kedaluwarsa {fullDate(lot.expiry)}
           </p>
@@ -281,8 +281,10 @@ function BatchRow({ b, held }: { b: LotBatch; held: boolean }) {
       </span>
       <span role="cell" className={`${cell} col-span-2 text-[12px] leading-4 lg:col-span-1 lg:text-[13px] lg:leading-5 ${b.temp.status === 'menyimpang' ? 'font-medium text-ink' : 'text-ink-2'}`}>
         <span className="font-normal text-muted lg:hidden">Suhu ruang: </span>
-        {tempLine(b.temp)}
-        {b.temp.partial ? <span className="font-normal text-muted"> · data suhu 30 hari</span> : null}
+        {(() => {
+          const t = tempLine(b.temp)
+          return <>{t.status}{t.since ? <span className="font-normal text-muted"> · {t.since}</span> : null}</>
+        })()}
       </span>
     </div>
   )

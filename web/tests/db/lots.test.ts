@@ -11,7 +11,7 @@ const SEED = path.resolve(__dirname, '../../../pipeline/out/seed')
 const TODAY = '2026-11-27'
 const S1 = '55555555-5555-4555-8555-555555555555'
 const S2 = '66666666-6666-4666-8666-666666666666'
-const LOT = 'GRS-261016-YGS'
+const LOT = 'GRS-YGS-001'
 
 const cookie = (sid: string) => ({ cookie: `ct_sid=${sid}` })
 const find = (sid: string, q: string) => search(new Request(`http://x/api/lots?q=${encodeURIComponent(q)}`, { headers: cookie(sid) }))
@@ -54,6 +54,7 @@ describe('lacak & tahan lot', () => {
     expect(lot.hold).toBeNull()
     for (const b of lot.batches) {
       expect(b.inbound).toBeNull() // diterima > 30 hari lalu
+      expect(lot.productionDate <= b.receivedDate).toBe(true)
       expect(['normal', 'menyimpang']).toContain(b.temp.status)
       expect(b.temp.partial).toBe(true)
     }
@@ -64,7 +65,7 @@ describe('lacak & tahan lot', () => {
   })
 
   it('kode lot langsung; batch dengan surat jalan membawa rute & jam tiba', async () => {
-    const body = await (await find(S1, 'pdn-261120-ygd')).json()
+    const body = await (await find(S1, 'pdn-ygd-003')).json()
     expect(body.kind).toBe('lot')
     const withSj = body.lot.batches.filter((b: { inbound: unknown }) => b.inbound)
     expect(withSj.length).toBeGreaterThan(0)
@@ -83,6 +84,16 @@ describe('lacak & tahan lot', () => {
     expect((await (await find(S1, 'tidak ada barang ini')).json()).kind).toBe('none')
   })
 
+  it('kode lot tanpa tanggal; tanggal produksi = kedaluwarsa − umur simpan (ikut tanggal yang digeser)', async () => {
+    await loadSeed(SEED, '2026-12-04') // seed digeser 7 hari
+    const lot = (await (await find(S1, 'B-0078')).json()).lot
+    expect(lot.lotCode).toBe(LOT)
+    expect(lot.expiry).toBe('2026-12-07')
+    expect(lot.productionDate).toBe('2026-10-23') // 45 hari umur simpan yoghurt
+    expect(lot.batches[0].receivedDate).toBe('2026-10-23')
+    await loadSeed(SEED, TODAY)
+  })
+
   it('validasi pencarian', async () => {
     expect((await find(S1, '  ')).status).toBe(400)
     expect((await find(S1, 'x'.repeat(61))).status).toBe(400)
@@ -97,9 +108,9 @@ describe('lacak & tahan lot', () => {
     expect((await (await find(S2, 'B-0240')).json()).lot.hold).toBeNull()
     expect((await (await holds(new Request('http://x', { headers: cookie(S2) }))).json()).holds).toEqual([])
     // lot lain SKU sama tetap boleh keluar; lot yang ditahan tidak terhitung di lot lain
-    const other = await (await find(S1, 'GRS-261122-YGS')).json()
+    const other = await (await find(S1, 'GRS-YGS-004')).json()
     expect(other.lot.hold).toBeNull()
-    const free = await (await find(S2, 'GRS-261122-YGS')).json()
+    const free = await (await find(S2, 'GRS-YGS-004')).json()
     expect(other.lot.others.lots).toBe(free.lot.others.lots - 1)
 
     expect((await send('DELETE', S2, { lotCode: LOT })).status).toBe(409)
@@ -111,7 +122,7 @@ describe('lacak & tahan lot', () => {
     expect((await send('POST', S1, 'bukan json')).status).toBe(400)
     expect((await send('POST', S1, { lotCode: 'XX', actor: 'SDA-qa' })).status).toBe(400)
     expect((await send('POST', S1, { lotCode: LOT })).status).toBe(400)
-    expect((await send('POST', S1, { lotCode: 'GRS-200101-YGS', actor: 'SDA-qa' })).status).toBe(404)
+    expect((await send('POST', S1, { lotCode: 'GRS-YGS-999', actor: 'SDA-qa' })).status).toBe(404)
     // SBY tidak menyimpan lot ini; admin bukan penahan lot
     expect((await send('POST', S1, { lotCode: LOT, actor: 'SBY-qa' })).status).toBe(400)
     expect((await send('POST', S1, { lotCode: LOT, actor: 'SDA-admin' })).status).toBe(400)

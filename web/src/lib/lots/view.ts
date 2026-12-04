@@ -1,8 +1,8 @@
 import type { FefoStatus } from '@/lib/domain/fefo'
 import { formatDateShort, formatDecimal1 } from '@/lib/format'
 
-/** Lot produksi `<pabrik>-<YYMMDD>-<kode SKU>`. */
-export const LOT_CODE_RE = /^[A-Z]{3}-\d{6}-[A-Z]{3}$/
+/** Lot produksi `<pabrik>-<kode pendek SKU>-<NNN>` (tanpa tanggal: tanggal seed digeser tiap hari, kode tidak). */
+export const LOT_CODE_RE = /^[A-Z]{3}-[A-Z]{3}-\d{3}$/
 /** Nomor batch: "B-0078", "b78", "B0078" → "B-0078". */
 const BATCH_RE = /^B-?(\d{1,4})$/i
 
@@ -25,13 +25,10 @@ export function parseLotQuery(raw: string): LotQuery | null {
   return words.length ? { kind: 'text', words } : null
 }
 
-/** Tanggal produksi dari kode lot ('GRS-261016-YGS' → '2026-10-16'); null bila bentuknya lain. */
-export function lotProductionDate(lotCode: string): string | null {
-  const m = /^[A-Z]{3}-(\d{2})(\d{2})(\d{2})-/.exec(lotCode)
-  if (!m) return null
-  const [y, mo, d] = [2000 + Number(m[1]), Number(m[2]), Number(m[3])]
-  if (mo < 1 || mo > 12 || d < 1 || d > 31) return null
-  return `${y}-${m[2]}-${m[3]}`
+/** Tanggal produksi = kedaluwarsa − umur simpan SKU ('YYYY-MM-DD'). */
+export function productionDate(expiry: string, shelfLifeDays: number): string {
+  const [y, m, d] = expiry.split('-').map(Number)
+  return new Date(Date.UTC(y, m - 1, d - shelfLifeDays)).toISOString().slice(0, 10)
 }
 
 export type LotHold = { lotCode: string; actor: string; actorLabel: string; at: string }
@@ -51,7 +48,7 @@ export type LotBatch = {
 export type LotDetail = {
   lotCode: string
   factory: { code: string; name: string; city: string }
-  productionDate: string | null
+  productionDate: string
   sku: { code: string; name: string; zone: 'chilled' | 'frozen' }
   /** Kedaluwarsa paling awal di lot (biasanya sama untuk semua batch). */
   expiry: string
@@ -65,7 +62,7 @@ export type LotDetail = {
 }
 
 export type LotListItem = {
-  lotCode: string; skuName: string; factoryName: string; productionDate: string | null; expiry: string
+  lotCode: string; skuName: string; factoryName: string; productionDate: string; expiry: string
   daysLeft: number; status: FefoStatus; warehouses: number; cartons: number; held: boolean
 }
 
@@ -108,10 +105,10 @@ export function inboundLate(i: NonNullable<LotBatch['inbound']>): { text: string
   }
 }
 
-/** "Normal sejak 4 Nov" / "Menyimpang 50 menit (2 kali) sejak 22 Nov" / "Belum ada bacaan suhu". */
-export function tempLine(t: LotBatch['temp']): string {
-  if (t.status === 'tanpa-data' || !t.since) return 'Belum ada bacaan suhu'
-  const since = formatDateShort(dayOf(t.since))
-  if (t.status === 'normal') return `Normal sejak ${since}`
-  return `Menyimpang ${t.minutesOut} menit${t.episodes > 1 ? ` (${t.episodes} kali)` : ''} sejak ${since}`
+/** "Normal · data sejak 4 Nov" / "Pernah di luar target 110 menit · data sejak 4 Nov" / "Belum ada bacaan suhu". */
+export function tempLine(t: LotBatch['temp']): { status: string; since: string | null } {
+  if (t.status === 'tanpa-data' || !t.since) return { status: 'Belum ada bacaan suhu', since: null }
+  const since = `data sejak ${formatDateShort(dayOf(t.since))}`
+  if (t.status === 'normal') return { status: 'Normal', since }
+  return { status: `Pernah di luar target ${t.minutesOut} menit${t.episodes > 1 ? ` (${t.episodes} kali)` : ''}`, since }
 }

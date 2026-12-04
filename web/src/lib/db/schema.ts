@@ -38,7 +38,7 @@ export const batches = pgTable('batches', {
   skuCode: text('sku_code').notNull(), warehouseCode: text('warehouse_code').notNull(),
   qtyCartons: integer('qty_cartons').notNull(), expiryDate: d('expiry_date').notNull(),
   damaged: boolean('damaged').notNull(), receivedDate: d('received_date').notNull(),
-  // Lot produksi `<pabrik>-<YYMMDD>-<kode SKU>`; satu lot bisa tersebar di beberapa gudang.
+  // Lot produksi `<pabrik>-<kode SKU>-<NNN>` (tanpa tanggal); satu lot bisa tersebar di beberapa gudang.
   lotCode: text('lot_code').notNull(), factoryCode: text('factory_code').notNull(),
   sjCode: text('sj_code'),
 }, (t) => [index('batches_lot_code_idx').on(t.lotCode)])

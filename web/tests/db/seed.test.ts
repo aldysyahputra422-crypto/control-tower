@@ -69,7 +69,7 @@ describe('loadSeed', () => {
 
   it('memuat lot produksi batch (tanggal tidak tergeser di kode lot) dan SJ kedatangan', async () => {
     const [b] = await db.select().from(t.batches).where(eq(t.batches.id, 'B-0078'))
-    expect(b.lotCode).toBe('GRS-261016-YGS')
+    expect(b.lotCode).toBe('GRS-YGS-001')
     expect(b.factoryCode).toBe('GRS')
     expect(b.sjCode).toBeNull() // diterima sebelum jendela shipments (arsip)
     expect(b.expiryDate).toBe('2026-12-08') // 2026-11-30 + 8 hari
@@ -95,12 +95,12 @@ describe('loadSeed', () => {
 
   it('mengosongkan log saran & tahan lot sesi saat dimuat ulang; status & lot dibatasi', async () => {
     await db.insert(t.adviceActions).values({ scope: 's1', adviceKey: 'defrost:KJY:frozen', status: 'dikerjakan', actor: 'Rina' })
-    await db.insert(t.lotHolds).values({ scope: 's1', lotCode: 'GRS-261016-YGS', actor: 'Rina' })
+    await db.insert(t.lotHolds).values({ scope: 's1', lotCode: 'GRS-YGS-001', actor: 'Rina' })
     await expect(db.insert(t.adviceActions).values({ scope: 's1', adviceKey: 'x', status: 'batal', actor: 'Rina' }))
       .rejects.toThrow()
-    await expect(db.insert(t.lotHolds).values({ scope: 's1', lotCode: 'GRS-261016-YGS', actor: 'Budi' }))
+    await expect(db.insert(t.lotHolds).values({ scope: 's1', lotCode: 'GRS-YGS-001', actor: 'Budi' }))
       .rejects.toThrow()
-    await db.insert(t.lotHolds).values({ scope: 's2', lotCode: 'GRS-261016-YGS', actor: 'Budi' })
+    await db.insert(t.lotHolds).values({ scope: 's2', lotCode: 'GRS-YGS-001', actor: 'Budi' })
     await loadSeed(SEED, '2026-12-05')
     expect(await count(t.adviceActions)).toBe(0)
     expect(await count(t.lotHolds)).toBe(0)

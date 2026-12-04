@@ -65,7 +65,7 @@ sehingga harus dihitung ulang setelah digeser.
 | `expiry_date` | date | Tanggal kedaluwarsa; FEFO = expiry_date − hari ini |
 | `damaged` | bool | Ditandai rusak → status hitam apa pun tanggalnya |
 | `received_date` | date | Tanggal masuk gudang (= expiry_date − shelf_life_days = tanggal produksi lot) |
-| `lot_code` | text | Lot produksi `<pabrik>-<YYMMDD produksi>-<kode pendek SKU>`, mis. `GRS-261016-YGS`; satu lot bisa ada di beberapa gudang |
+| `lot_code` | text | Lot produksi `<pabrik>-<kode pendek SKU>-<NNN>` (nomor urut per pabrik × SKU menurut tanggal produksi, tanpa tanggal), mis. `GRS-YGS-017`; tanggal produksi = expiry_date − shelf_life_days; satu lot bisa ada di beberapa gudang |
 | `factory_code` | text | Pabrik pembuat lot |
 | `sj_code` | text null | SJ kedatangan (FK shipments.sj_code) bila tiba dalam jendela shipments; kosong = arsip |
 

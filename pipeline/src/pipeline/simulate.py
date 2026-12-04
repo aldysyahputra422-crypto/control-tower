@@ -47,8 +47,9 @@ Keputusan implementer (yang tidak ditetapkan brief):
   kedaluwarsa sama otomatis satu lot (tersebar). Pabrik lot dipilih dari pabrik yang truknya memang tiba di
   gudang-gudang itu pada tanggal terima (bila ada), kalau tidak acak berbobot `FACTORY_WEIGHT`. `sj_code`
   = SJ truk dari pabrik lot yang tiba di gudang itu pada tanggal terima; kosong bila tidak ada (arsip
-  sebelum jendela shipments). Kode lot `<pabrik>-<YYMMDD>-<kode pendek SKU>`, kode pendek = huruf ke-1, 3,
-  5 kode SKU (YOG-STR-200 → YGS).
+  sebelum jendela shipments). Kode lot `<pabrik>-<kode pendek SKU>-<NNN>` tanpa tanggal (tanggal seed
+  digeser tiap hari, kode tetap); kode pendek = huruf ke-1, 3, 5 kode SKU (YOG-STR-200 → YGS), NNN = nomor
+  urut lot per pabrik × SKU menurut tanggal produksi. Tanggal produksi dibaca dari expiry − umur simpan.
 - Lot unggulan demo: batch yoghurt stroberi SDA yang paling cepat kedaluwarsa (B-0078, sumber saran mutasi
   SDA → SBY). Tidak ada gudang lain yang kebetulan punya tanggal kedaluwarsa sama, jadi dua batch kecil
   lot yang sama ditambahkan di KJY dan MJK dengan ID lanjutan (`B-0240`, `B-0241`, di luar urutan
@@ -487,10 +488,14 @@ def _lots(anchor: date, seed: int, batches: pd.DataFrame, shipments: pd.DataFram
             opts = trucks.get((row.warehouse_code, fac, received), [])
             sj[i] = opts[int(rng.integers(len(opts)))] if opts else None
     b["factory_code"] = b.index.map(factory)
-    b["lot_code"] = [
-        f"{f}-{date.fromisoformat(r):%y%m%d}-{_sku_short(s)}"
-        for f, r, s in zip(b.factory_code, b.received_date, b.sku_code)
-    ]
+    # kode lot tanpa tanggal (tanggal seed digeser tiap hari, kode tidak): nomor urut per pabrik × SKU,
+    # urut tanggal produksi lalu ID batch pertama lot → deterministik
+    lots = (b.assign(fac=b.factory_code)
+            .groupby(["fac", "sku_code", "received_date"], sort=False).id.min().reset_index()
+            .sort_values(["fac", "sku_code", "received_date", "id"]))
+    lots["n"] = lots.groupby(["fac", "sku_code"]).cumcount() + 1
+    code = {(r.fac, r.sku_code, r.received_date): f"{r.fac}-{_sku_short(r.sku_code)}-{r.n:03d}" for r in lots.itertuples()}
+    b["lot_code"] = [code[f, s, r] for f, s, r in zip(b.factory_code, b.sku_code, b.received_date)]
     b["sj_code"] = b.index.map(sj)
     return b
 

@@ -44,7 +44,7 @@ describe('dailyReset', () => {
     expect(r.result).toBe('accepted')
     await photoStore.put('truck.jpg', new Uint8Array([1, 2, 3]), 'image/jpeg')
     await db.insert(t.adviceActions).values({ scope: 's1', adviceKey: 'mutasi:B-0078:SDA>SBY', status: 'dikerjakan', actor: 'Rina' })
-    await db.insert(t.lotHolds).values({ scope: 's1', lotCode: 'GRS-261016-YGS', actor: 'Rina' })
+    await db.insert(t.lotHolds).values({ scope: 's1', lotCode: 'GRS-YGS-001', actor: 'Rina' })
     expect((await db.select().from(t.bookings).where(eq(t.bookings.scope, 's1'))).length).toBe(1)
 
     await dailyReset('2026-11-28', { seedDir: SEED })

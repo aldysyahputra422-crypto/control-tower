@@ -3,7 +3,7 @@ import { skipTour } from './helpers'
 
 test.beforeEach(({ page }) => skipTour(page))
 
-const LOT = 'GRS-261016-YGS'
+const LOT = 'GRS-YGS-001'
 const LOT_BATCHES = ['B-0078', 'B-0240', 'B-0241']
 
 const rackBlock = (page: Page, id: string) => page.locator(`#fefo [data-batch="${id}"]`)
@@ -27,7 +27,10 @@ test('cari B-0078 → 3 gudang; tahan → rak "Ditahan"; tetap setelah muat ulan
 
   const result = card.getByTestId('lot-result')
   await expect(result).toHaveAttribute('data-lot', LOT)
-  await expect(card.getByTestId('lot-head')).toContainText(`Lot ${LOT} · Pabrik Gresik · produksi 16 Okt 2026 · Yoghurt Stroberi 200 ml · kedaluwarsa`)
+  await expect(card.getByTestId('lot-head')).toHaveText(/^Lot GRS-YGS-001 · Pabrik Gresik · produksi (\d{1,2} \w{3} \d{4}) · Yoghurt Stroberi 200 ml · kedaluwarsa \d{1,2} \w{3} \d{4}$/)
+  // produksi = tanggal terima (kedaluwarsa − 45 hari), tidak lebih lambat dari "Diterima"
+  const prod = (await card.getByTestId('lot-head').textContent())!.match(/produksi (\d{1,2} \w{3})/)![1]
+  await expect(card.getByTestId('lot-batch').first()).toContainText(`Diterima ${prod}`)
   await expect(card.getByTestId('lot-found')).toHaveText(/^Ditemukan di 3 gudang · 129 karton · Rp 16,0 jt · \d,\d+ dtk$/)
   await expect(card.getByTestId('lot-batch')).toHaveCount(3)
   await expect(card.getByTestId('lot-batch').first()).toContainText('kedatangan sebelum 30 hari terakhir')

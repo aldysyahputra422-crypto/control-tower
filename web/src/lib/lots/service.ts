@@ -8,7 +8,7 @@ import { executorById, executorLabel, lotExecutors } from '@/lib/domain/executor
 import { todayWIB } from '@/lib/domain/dates'
 import { fefoStatus } from '@/lib/domain/fefo'
 import {
-  LOT_LIST_MAX, lotProductionDate, parseLotQuery,
+  LOT_LIST_MAX, parseLotQuery, productionDate,
   type LotBatch, type LotDetail, type LotHold, type LotListItem, type LotSearchResult,
 } from './view'
 
@@ -73,7 +73,7 @@ export async function getLotDetail(lotCode: string, ctx: Ctx): Promise<LotDetail
   const { scope, today } = ctx
   const now = ctx.now ?? new Date()
   const rows = await db.select({
-    b: t.batches, skuName: t.skus.name, zone: t.skus.zone, cost: t.skus.unitCostRp,
+    b: t.batches, skuName: t.skus.name, zone: t.skus.zone, cost: t.skus.unitCostRp, shelf: t.skus.shelfLifeDays,
     whName: t.warehouses.name, fName: t.factories.name, fCity: t.factories.city,
   }).from(t.batches)
     .innerJoin(t.skus, eq(t.skus.code, t.batches.skuCode))
@@ -133,7 +133,7 @@ export async function getLotDetail(lotCode: string, ctx: Ctx): Promise<LotDetail
   return {
     lotCode,
     factory: { code: first.b.factoryCode, name: first.fName, city: first.fCity },
-    productionDate: lotProductionDate(lotCode),
+    productionDate: productionDate(batches.map((b) => b.expiry).sort()[0], first.shelf),
     sku: { code: first.b.skuCode, name: first.skuName, zone },
     expiry: batches.map((b) => b.expiry).sort()[0],
     batches,
@@ -171,7 +171,7 @@ export async function searchLots(raw: string, ctx: Ctx): Promise<LotSearchResult
   } else {
     const cond = q.words.map((w) => sql`(${t.skus.name} ilike ${`%${w}%`} or ${t.skus.code} ilike ${`%${w}%`} or ${t.batches.lotCode} ilike ${`%${w}%`})`)
     const rows = await db.select({
-      lot: t.batches.lotCode, skuName: t.skus.name, fName: t.factories.name,
+      lot: t.batches.lotCode, skuName: t.skus.name, shelf: t.skus.shelfLifeDays, fName: t.factories.name,
       wh: t.batches.warehouseCode, qty: t.batches.qtyCartons, expiry: t.batches.expiryDate, damaged: t.batches.damaged,
     }).from(t.batches)
       .innerJoin(t.skus, eq(t.skus.code, t.batches.skuCode))
@@ -185,7 +185,7 @@ export async function searchLots(raw: string, ctx: Ctx): Promise<LotSearchResult
       const items: LotListItem[] = [...lots].map(([lot, rs]) => {
         const expiry = rs.map((r) => r.expiry).sort()[0]
         return {
-          lotCode: lot, skuName: rs[0].skuName, factoryName: rs[0].fName, productionDate: lotProductionDate(lot), expiry,
+          lotCode: lot, skuName: rs[0].skuName, factoryName: rs[0].fName, productionDate: productionDate(expiry, rs[0].shelf), expiry,
           daysLeft: dayNum(expiry) - dayNum(ctx.today),
           status: fefoStatus(expiry, ctx.today, rs.every((r) => r.damaged)),
           warehouses: new Set(rs.map((r) => r.wh)).size, cartons: rs.reduce((a, r) => a + r.qty, 0), held: held.has(lot),
