@@ -17,6 +17,8 @@ export type RecordResult =
   | { result: 'ok'; row: AdviceActionRow }
   | { result: 'conflict'; current: AdviceStatus | null }
   | { result: 'rate_limited' }
+  /** "selesai" hanya oleh pelaksana yang mencatat "dikerjakan". */
+  | { result: 'actor_mismatch'; actor: string }
 
 const isDemo = () => process.env.DEMO_MODE === 'true'
 /** Kuota terpisah dari booking: kunci attempts diberi awalan agar dua hitungan tidak tercampur. */
@@ -63,10 +65,12 @@ export async function recordAdviceAction(
     if (isDemo() && att.count > ADVICE_DAILY_ACTION_LIMIT) return { result: 'rate_limited' }
 
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`advice|${scope}|${input.adviceKey}`}))`)
-    const existing = await tx.select({ status: adviceActions.status }).from(adviceActions)
+    const existing = await tx.select({ status: adviceActions.status, actor: adviceActions.actor }).from(adviceActions)
       .where(and(eq(adviceActions.scope, scope), eq(adviceActions.adviceKey, input.adviceKey)))
     const current = currentStatus(existing)
     if (current !== ADVICE_STATUS_FROM[input.status]) return { result: 'conflict', current }
+    const started = existing.find((r) => r.status === 'dikerjakan')
+    if (input.status === 'selesai' && started && started.actor !== input.actor) return { result: 'actor_mismatch', actor: started.actor }
 
     const [row] = await tx.insert(adviceActions)
       .values({ scope, adviceKey: input.adviceKey, status: input.status, actor: input.actor })

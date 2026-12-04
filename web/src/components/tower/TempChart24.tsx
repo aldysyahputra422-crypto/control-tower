@@ -3,7 +3,7 @@ import { CardTitle } from '@/components/ui/CardTitle'
 import { TermInfo } from '@/components/ui/TermInfo'
 import type { TowerData } from '@/lib/queries/tower'
 import {
-  TARGET_LINES, chartSummary, clashNote, clockWIB, linePaths, sixHourTicks, targetBand, zoneDomain,
+  TARGET_LINES, chartSummary, clashNote, clockWIB, linePaths, roomHeadline, sixHourTicks, targetBand, zoneDomain,
 } from '@/lib/temp-chart'
 import { TEMP_WORD, ZONE_LABEL, formatCelsius, tempStatusWord, type ZoneName } from '@/lib/tower-view'
 
@@ -52,7 +52,7 @@ function RoomChart({ wh, room, from, to, domain, size }: {
       <figcaption className="flex flex-wrap items-baseline gap-x-2 text-[13px] leading-5 text-ink-2">
         <span className="font-medium text-ink">{ZONE_LABEL[room.zone]}</span>
         <span className="font-mono text-[12px] text-ink tabular-nums">{formatCelsius(room.currentC)}</span>
-        <span className={bad ? 'font-medium text-kritis-ink' : ''}>{status}</span>
+        <span data-testid={`${id}-status`} className={bad ? 'font-medium text-kritis-ink' : ''}>{roomHeadline(status, TEMP_WORD.normal, room.zone, room.readings)}</span>
       </figcaption>
       {note ? <p data-testid={`${id}-clash`} className="text-[12px] leading-4 font-medium text-kritis-ink">{note}</p> : null}
       </div>

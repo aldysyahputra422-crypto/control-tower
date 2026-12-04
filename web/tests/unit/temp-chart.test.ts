@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { chartSummary, clashNote, clockWIB, excursionMinutes, linePaths, sixHourTicks, zoneDomain } from '@/lib/temp-chart'
+import { chartSummary, clashNote, clockWIB, excursionMinutes, linePaths, roomHeadline, sixHourTicks, zoneDomain } from '@/lib/temp-chart'
 
 describe('grafik suhu 24 jam', () => {
   test('tick tiap 6 jam WIB di dalam rentang', () => {
@@ -37,5 +37,13 @@ describe('grafik suhu 24 jam', () => {
       defrostTimes: ['03.30', '09.30'], clashTimes: ['09.30'], status: 'Normal',
     })).toBe('Gudang Kejayan, ruang frozen, 24 jam terakhir. Terendah −21,0 °C, tertinggi −17,5 °C, kini −20,9 °C (Normal). '
       + 'Di luar target 10 menit. Defrost pukul 03.30, 09.30. Defrost 09.30 bentrok dengan jam bongkar.')
+  })
+})
+
+describe('kepala grafik suhu', () => {
+  test('Normal dengan lonjakan pendek menyebut menitnya; Normal bersih dan Menyimpang tidak berubah', () => {
+    expect(roomHeadline('Normal', 'Normal', 'chilled', [{ c: 5 }, { c: 9.1 }, { c: 5 }])).toBe('Normal · sempat 10 menit di luar target')
+    expect(roomHeadline('Normal', 'Normal', 'frozen', [{ c: -20 }, { c: -19 }])).toBe('Normal')
+    expect(roomHeadline('Sempat menyimpang · kini normal', 'Normal', 'chilled', [{ c: 9.5 }])).toBe('Sempat menyimpang · kini normal')
   })
 })

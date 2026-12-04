@@ -49,6 +49,16 @@ export function excursionMinutes(zone: ZoneName, readings: { c: number }[]): num
   return readings.filter((r) => !zoneInRange(zone, r.c)).length * READING_STEP_MIN
 }
 
+/**
+ * Kata di kepala grafik: status 24 jam (aturan ≥ 30 menit berturut-turut) ditambah lonjakan pendek yang tidak
+ * mencapai aturan itu, supaya titik merah di grafik tidak berdampingan dengan "Normal" polos.
+ */
+export function roomHeadline(status: string, normalWord: string, zone: ZoneName, readings: { c: number }[]): string {
+  if (status !== normalWord) return status
+  const m = excursionMinutes(zone, readings)
+  return m ? `${normalWord} · sempat ${m} menit di luar target` : status
+}
+
 /** 'Defrost 09.30 bentrok dengan jam bongkar' / 'Defrost 09.30 dan 14.00 bentrok dengan jam bongkar'; null bila tidak ada. */
 export function clashNote(times: string[]): string | null {
   if (times.length === 0) return null

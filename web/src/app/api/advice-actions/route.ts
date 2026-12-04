@@ -1,7 +1,7 @@
 import { ADVICE_STATUSES, listAdviceActions, recordAdviceAction, withLabel, type AdviceStatus } from '@/lib/advice/service'
 import { adviceKey } from '@/lib/domain/advisor'
 import { todayWIB } from '@/lib/domain/dates'
-import { executorsFor } from '@/lib/domain/executors'
+import { executorById, executorLabel, executorsFor } from '@/lib/domain/executors'
 import { parseTowerFilters } from '@/lib/queries/filters'
 import { getTowerData } from '@/lib/queries/tower'
 import { scopeFromRequest } from '@/lib/session'
@@ -48,6 +48,10 @@ export async function POST(req: Request) {
   const r = await recordAdviceAction({ adviceKey: key, status: status as AdviceStatus, actor }, { scope, today })
   if (r.result === 'rate_limited') {
     return Response.json({ result: 'rate_limited', message: 'Terlalu banyak catatan hari ini. Coba lagi besok.' }, { status: 429 })
+  }
+  if (r.result === 'actor_mismatch') {
+    const who = executorById(r.actor)
+    return fail(400, 'actor_mismatch', `Tandai selesai oleh pelaksana yang sama${who ? ` (${executorLabel(who)})` : ''}.`)
   }
   if (r.result === 'conflict') {
     return Response.json({

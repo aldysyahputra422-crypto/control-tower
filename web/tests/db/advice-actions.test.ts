@@ -88,6 +88,16 @@ describe('advice-actions API', () => {
     expect((await post(S2, { adviceKey: key, status: 'dikerjakan', actor })).status).toBe(200)
   })
 
+  it('selesai hanya oleh pelaksana yang mencatat dikerjakan → 400 bila beda', async () => {
+    const other = executorsFor(a).find((e) => e.id !== actor)!.id
+    expect((await post(S1, { adviceKey: key, status: 'dikerjakan', actor })).status).toBe(200)
+    const wrong = await post(S1, { adviceKey: key, status: 'selesai', actor: other })
+    expect(wrong.status).toBe(400)
+    expect((await wrong.json()).reason).toBe('actor_mismatch')
+    expect((await (await get(S1)).json()).actions.map((x: { status: string }) => x.status)).toEqual(['dikerjakan'])
+    expect((await post(S1, { adviceKey: key, status: 'selesai', actor })).status).toBe(200)
+  })
+
   it('klik ganda serentak hanya tercatat sekali', async () => {
     const rs = await Promise.all([1, 2, 3].map(() => post(S1, { adviceKey: key, status: 'dikerjakan', actor })))
     expect(rs.map((r) => r.status).sort()).toEqual([200, 409, 409])
